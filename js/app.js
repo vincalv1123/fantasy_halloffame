@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612161625';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161625';
-import { buildModel, optimalPoints } from './model.js?v=202612161625';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161625';
+import { CONFIG } from './config.js?v=202612161630';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161630';
+import { buildModel, optimalPoints } from './model.js?v=202612161630';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161630';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -72,7 +72,10 @@ function sortBody(id) {
   return rows.map((r, i) => `<tr class="${T.cut && T.key === T.cutKey && T.desc && i === T.cut ? 'cut' : ''}">${T.cols.map(c => c.cell(r, i)).join('')}</tr>`).join('');
 }
 document.addEventListener('click', e => {
-  const t = e.target.closest('button[data-atmode]');
+  // Any click on the switch flips it to the other side.
+  const sw = e.target.closest('.switch');
+  if (!sw) return;
+  const t = sw.querySelector('button[data-atmode]:not(.on)');
   if (!t) return;
   const box = t.closest('section');
   box.querySelectorAll('button[data-atmode]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
