@@ -1,7 +1,7 @@
 // Turns raw Sleeper data into every stat, award and score the site shows.
 // Pure functions only: nothing here touches the page or the network.
 
-import { CONFIG } from './config.js?v=202612161500';
+import { CONFIG } from './config.js?v=202612161530';
 
 const ELIGIBLE = {
   QB: ['QB'], RB: ['RB'], WR: ['WR'], TE: ['TE'], K: ['K'], DEF: ['DEF'],
@@ -79,6 +79,7 @@ function buildSeason(raw, players, isNewest, later, format, opts) {
     isCurrent: raw.status !== 'complete',
     status: raw.status,
     playoffWeekStart: raw.playoffWeekStart,
+    playoffSeedType: raw.playoffSeedType || 0,
     playoffTeams: raw.playoffTeams,
     scoredThrough: raw.scoredThrough,
     currentWeek: raw.currentWeek,

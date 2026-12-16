@@ -236,6 +236,10 @@ svg text { font-family: var(--mono); }
 .pgame .note.num { font-size: 11px; margin-right: 4px; }
 .pgame .lead-t { font-weight: 600; color: var(--fg); }
 .pgame .trail-t { color: var(--muted); }
+.bracket { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.bracket .round { display: flex; flex-direction: column; gap: 8px; }
+.bracket .rlabel { text-transform: uppercase; letter-spacing: .05em; font-size: 11px; }
+.bracket .rgames { display: flex; flex-direction: column; justify-content: space-around; gap: 8px; flex: 1; }
 
 
 /* ---------- Desktop: sidebar navigation (phones and small screens keep the layout above) ---------- */
