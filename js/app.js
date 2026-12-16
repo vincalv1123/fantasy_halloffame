@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612161530';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161530';
-import { buildModel, optimalPoints } from './model.js?v=202612161530';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161530';
+import { CONFIG } from './config.js?v=202612161545';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161545';
+import { buildModel, optimalPoints } from './model.js?v=202612161545';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161545';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -417,8 +417,10 @@ const luckCell = x => `<span class="num ${sign(x)}" style="font-size:14px;text-a
 
 // ---------- Season ----------
 const HL = ['#E8B04B', '#C9D3D2', '#F0907A', '#6FB7E0', '#B59CE6'];
+// Before any clicks: champion gold, runner-up silver, last place brown.
+const HL_DEFAULT = ['#E8B04B', '#C9D3D2', '#A9713F'];
 
-function powerChart(S, highlight) {
+function powerChart(S, highlight, pal = HL) {
   const weeks = S.regWeeks.length;
   if (weeks < 2) return '<p class="lead">The chart appears after Week 2.</p>';
   const n = S.rids.length;
@@ -427,7 +429,7 @@ function powerChart(S, highlight) {
   const mid = Math.ceil(n / 2);
   const line = (rid, color, width) => `<polyline fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" points="${S.power[rid].map((r, i) => x(i).toFixed(1) + ',' + y(r).toFixed(1)).join(' ')}"/>`;
   const base = S.rids.filter(r => highlight.indexOf(r) < 0).map(r => line(r, '#3B5258', 1.5)).join('');
-  const top = highlight.slice().reverse().map(r => { const c = HL[highlight.indexOf(r)]; const last = S.power[r][weeks - 1];
+  const top = highlight.slice().reverse().map(r => { const c = pal[highlight.indexOf(r)] || HL[highlight.indexOf(r)]; const last = S.power[r][weeks - 1];
     return line(r, c, 2.6) + `<circle cx="${x(weeks - 1)}" cy="${y(last)}" r="3.5" fill="${c}"/>`; }).join('');
   const midW = Math.ceil(weeks / 2);
   return `<div class="scroll"><svg viewBox="0 0 350 232" width="100%" style="max-width:560px;display:block" role="img" aria-label="Weekly power rankings by points for">
@@ -620,11 +622,12 @@ function viewSeason(S) {
     <span class="note">Dashed line = playoff cut (top ${S.playoffTeams}), shown when sorted by W–L. Max PF = points from the best possible lineup every week. All-play = win rate if you'd played every team every week.</span>`));
   if (!(S.isCurrent && !S.champion) && bracketStarted(S)) out.push(bracketSection(S));
 
-  const defaultHL = [S.champion || S.standings[0].rid, S.runnerUp || (S.standings[1] && S.standings[1].rid), S.standings[S.standings.length - 1].rid].filter((v, i, a) => v && a.indexOf(v) === i);
+  const defaultHL = [S.champion || S.standings[0].rid, S.runnerUp || (S.standings[1] && S.standings[1].rid), S.lastPlace || S.standings[S.standings.length - 1].rid].filter((v, i, a) => v && a.indexOf(v) === i);
+  const defPal = defaultHL.length === 3 ? HL_DEFAULT : HL;
   out.push(section(`<div class="head"><h2>Power rankings</h2><span class="note">Rank by total points for, each week</span></div>
-    <div id="power" data-season="${S.season}">${powerChart(S, defaultHL)}</div>
+    <div id="power" data-season="${S.season}">${powerChart(S, defaultHL, defPal)}</div>
     <div class="legend" id="power-legend">${S.standings.map(s => `<button type="button" data-rid="${s.rid}" aria-pressed="${defaultHL.indexOf(s.rid) >= 0}">
-      <i style="background:${defaultHL.indexOf(s.rid) >= 0 ? HL[defaultHL.indexOf(s.rid)] : '#3B5258'}"></i>${nm(s.rid)}</button>`).join('')}</div>
+      <i style="background:${defaultHL.indexOf(s.rid) >= 0 ? defPal[defaultHL.indexOf(s.rid)] : '#3B5258'}"></i>${nm(s.rid)}</button>`).join('')}</div>
     <span class="note">Hover or tap a point to see that week's rank, total PF and score. Tap names to highlight up to five teams.</span>`));
 
   const ranked = S.rids.slice().sort((a, b) => S.scores[b].total - S.scores[a].total);
