@@ -122,6 +122,7 @@ async function loadSeason(league, state, isCurrent) {
     rosterPositions: league.roster_positions,
     playoffWeekStart: pstart,
     playoffTeams: league.settings.playoff_teams || 6,
+    playoffSeedType: league.settings.playoff_seed_type || 0,
     waiverType: league.settings.waiver_type,
     waiverBudget: league.settings.waiver_budget,
     scoredThrough,
