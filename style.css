@@ -472,3 +472,47 @@ button.tile.tbtn:hover, button.tile.tbtn:focus-visible { background: var(--panel
 .career-btn { all: unset; display: flex; flex-direction: column; gap: 2px; cursor: pointer; border-radius: 10px; margin: -6px; padding: 6px; }
 .career-btn:hover { background: var(--panel-2); }
 .career-btn:focus-visible { outline: 2px solid var(--line-strong); }
+
+/* Finish grid */
+.fgrid { display: flex; flex-direction: column; gap: 6px; min-width: 420px; }
+.frow { display: grid; gap: 6px; align-items: center; }
+.fhead { text-align: center; font-size: 12px; color: var(--muted); text-decoration: none; }
+.fname { font-size: 13px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcell { height: 30px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 13px; font-weight: 600; text-decoration: none; background: var(--panel-2); color: var(--fg-2); }
+a.fcell:hover { outline: 1px solid var(--fg-2); }
+.fcell.champ { background: var(--gold); color: var(--ink); }
+.fcell.runner { background: #C9D3D2; color: var(--ink); }
+.fcell.last { background: #A9713F; color: var(--fg); }
+.fcell.po { background: var(--up-bg); color: var(--up); }
+.fcell.empty { background: transparent; border: 1px dashed var(--line); }
+.fkey { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--fg-2); }
+.fkey span { display: inline-flex; align-items: center; gap: 6px; }
+.fkey .fcell { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+/* Records tab */
+.subh { margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--fg-2); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+.tag.streak { font-size: 12px; letter-spacing: 0; text-transform: none; padding: 7px 12px; text-decoration: none; }
+.tag.streak b { margin-right: 4px; }
+.sigs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.sig { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sig b { font-size: 14px; font-weight: 600; }
+.linkbtn { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; }
+.hbc-row { grid-template-columns: 130px minmax(0, 1fr) 36px; align-items: center; }
+.cons { display: flex; flex-direction: column; min-width: 560px; }
+.cons-row { display: grid; grid-template-columns: 160px minmax(0, 1fr) 56px 56px; gap: 12px; align-items: center; min-height: 34px; text-decoration: none; color: inherit; border-top: 1px solid var(--line); }
+.cons-row .num { text-align: right; font-size: 13px; }
+.cons-head { font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); border-top: 0; min-height: 26px; }
+.cons-head > span:nth-child(n+3) { text-align: right; }
+.cons-axis { position: relative; height: 14px; }
+.cons-axis span { position: absolute; transform: translateX(-50%); letter-spacing: 0; }
+.cons-plot { position: relative; height: 24px; }
+.cons-range { position: absolute; top: 11px; height: 2px; background: var(--line-strong); }
+.cons-box { position: absolute; top: 5px; height: 14px; border-radius: 4px; background: #3B5A61; }
+.cons-med { position: absolute; top: 2px; height: 20px; width: 2px; background: var(--fg); }
+.cons-tag { font-size: 11px; }
+.cmp3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.cmp { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+.cmp .k { font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.cmp .k.gold-t { color: var(--gold); } .cmp .k.down { color: var(--down); }
+.cmp b { font-size: 15px; font-weight: 600; }
+@media (max-width: 600px) { .fgrid { --fname: 96px; } .fname { font-size: 12px; } }
