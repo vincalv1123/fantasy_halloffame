@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612161805';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161805';
-import { buildModel, optimalPoints } from './model.js?v=202612161805';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161805';
+import { CONFIG } from './config.js?v=202612161810';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161810';
+import { buildModel, optimalPoints } from './model.js?v=202612161810';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161810';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -290,7 +290,7 @@ function viewRecords() {
     const who = x => `<a href="${mlink(x.S.ownerOf[x.r])}" style="text-decoration:none">${name(x.S.ownerOf[x.r])}</a> <span class="note">${x.S.season}</span>`;
     const tiles = [['Most dominant title', champs[0], `Would have beaten ${Math.round(champs[0].ap * 100)}% of the league each week`, 'gold-t']];
     if (lasts.length) tiles.push(['Most deserved last place', lasts[0], `${pctS(lasts[0].vs)} vs. league scoring`, 'down']);
-    if (lasts.length > 1) { const u = lasts[lasts.length - 1]; tiles.push(['Unluckiest last place', u, u.vs >= 0 ? `Outscored the league average (${pctS(u.vs)})` : `Best all-play of any last place (${rate(u.ap)})`, '']); }
+    if (lasts.length > 1) { const u = lasts[lasts.length - 1]; tiles.push(['Unluckiest last place', u, `Best all-play of any last place (${rate(u.ap)})`, '']); }
     out.push(section(`<div class="head"><h2>Season comparisons</h2><span class="note">Finished seasons</span></div>
       <div class="cmp3">${tiles.map(t => `<div class="cmp"><span class="k ${t[3]}">${t[0]}</span><b>${name(t[1].S.ownerOf[t[1].r])} ${t[1].S.season}</b><span class="note">${t[2]}</span></div>`).join('')}</div>
       <h3 class="subh">Title runs, ranked</h3>
