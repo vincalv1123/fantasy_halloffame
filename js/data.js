@@ -15,28 +15,80 @@ async function get(path) {
   return res.json();
 }
 
-function cacheGet(key) {
-  try {
-    const raw = localStorage.getItem('hof:' + CACHE_VERSION + ':' + key);
-    return raw ? JSON.parse(raw) : null;
-  } catch (e) { return null; }
+// Saved copies live in IndexedDB, which allows hundreds of MB (localStorage stops at ~5 MB,
+// about 10 seasons of two leagues). Copies an older version left in localStorage move over on first read.
+const DB_NAME = 'hof'; const STORE = 'cache';
+const PREFIX = 'hof:';
+let dbPromise = null;
+function openDb() {
+  if (!dbPromise) {
+    dbPromise = new Promise(resolve => {
+      try {
+        if (!window.indexedDB) return resolve(null);
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => { req.result.createObjectStore(STORE); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+    // Drop localStorage copies from older cache versions; they only take up room.
+    dbPromise.then(db => { if (db) try {
+      Object.keys(localStorage).filter(k => k.indexOf(PREFIX) === 0 && k.indexOf(PREFIX + CACHE_VERSION + ':') !== 0).forEach(k => localStorage.removeItem(k));
+    } catch (e) { /* storage blocked */ } });
+  }
+  return dbPromise;
+}
+function idb(db, mode, fn) {
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = db.transaction(STORE, mode); const req = fn(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(req && req.result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
+    } catch (e) { reject(e); }
+  });
 }
 
-function cacheSet(key, value) {
-  try { localStorage.setItem('hof:' + CACHE_VERSION + ':' + key, JSON.stringify(value)); } catch (e) { /* storage full or blocked */ }
+async function cacheGet(key) {
+  const k = PREFIX + CACHE_VERSION + ':' + key;
+  const db = await openDb();
+  if (db) {
+    try { const v = await idb(db, 'readonly', st => st.get(k)); if (v !== undefined) return v; } catch (e) { /* fall through */ }
+  }
+  let v = null;
+  try { const raw = localStorage.getItem(k); v = raw ? JSON.parse(raw) : null; } catch (e) { v = null; }
+  if (v && db) {
+    // Move it over so localStorage frees up.
+    try { await idb(db, 'readwrite', st => st.put(v, k)); localStorage.removeItem(k); } catch (e) { /* keep the old copy */ }
+  }
+  return v;
+}
+
+async function cacheSet(key, value) {
+  const k = PREFIX + CACHE_VERSION + ':' + key;
+  const db = await openDb();
+  if (db) {
+    try { await idb(db, 'readwrite', st => st.put(value, k)); return; } catch (e) { /* fall back below */ }
+  }
+  try { localStorage.setItem(k, JSON.stringify(value)); } catch (e) { /* storage full or blocked */ }
 }
 
 // Refresh button: forget the saved copies of finished seasons so the next load pulls everything from Sleeper.
-// Player names are kept (they're ~5 MB and refresh daily on their own).
-export function clearSavedSeasons() {
+// Player names are kept (they refresh daily on their own).
+export async function clearSavedSeasons() {
+  const keep = k => k.indexOf(':players') >= 0;
+  try { Object.keys(localStorage).filter(k => k.indexOf(PREFIX) === 0 && !keep(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* storage blocked */ }
+  const db = await openDb();
+  if (!db) return;
   try {
-    Object.keys(localStorage).filter(k => k.indexOf('hof:') === 0 && k.indexOf(':players') < 0).forEach(k => localStorage.removeItem(k));
-  } catch (e) { /* storage blocked */ }
+    const keys = await idb(db, 'readonly', st => st.getAllKeys());
+    const drop = (keys || []).filter(k => typeof k === 'string' && k.indexOf(PREFIX) === 0 && !keep(k));
+    if (drop.length) await idb(db, 'readwrite', st => { drop.forEach(k => st.delete(k)); return null; });
+  } catch (e) { /* nothing to clear */ }
 }
 
 // Player names and positions. The full list is ~5 MB, so keep a slim copy for a day.
 async function loadPlayers() {
-  const cached = cacheGet('players');
+  const cached = await cacheGet('players');
   if (cached && Date.now() - cached.at < 24 * 3600 * 1000) return cached.players;
   const all = await get('/players/nfl');
   const players = {};
@@ -46,7 +98,7 @@ async function loadPlayers() {
     const name = pos === 'DEF' ? (p.last_name ? p.first_name + ' ' + p.last_name : id) : ((p.first_name || '') + ' ' + (p.last_name || '')).trim();
     players[id] = [name || id, pos];
   }
-  cacheSet('players', { at: Date.now(), players });
+  await cacheSet('players', { at: Date.now(), players });
   return players;
 }
 
@@ -162,10 +214,10 @@ export async function loadAll(league, onProgress) {
     const lg = chain[i];
     const done = lg.status === 'complete';
     onProgress && onProgress('Loading ' + lg.season + ' season…');
-    let season = done ? cacheGet('season:' + lg.league_id) : null;
+    let season = done ? await cacheGet('season:' + lg.league_id) : null;
     if (!season) {
       season = await loadSeason(lg, state, !done);
-      if (done) cacheSet('season:' + lg.league_id, season);
+      if (done) await cacheSet('season:' + lg.league_id, season);
     }
     seasons.push(season);
   }
