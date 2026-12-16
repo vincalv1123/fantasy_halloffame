@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612161730';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161730';
-import { buildModel, optimalPoints } from './model.js?v=202612161730';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161730';
+import { CONFIG } from './config.js?v=202612161745';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161745';
+import { buildModel, optimalPoints } from './model.js?v=202612161745';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161745';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -41,6 +41,8 @@ const SEARCH_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none"
 const section = (inner, cls = '') => `<section class="${cls}"><div class="wrap">${inner}</div></section>`;
 const seasonOf = s => M.seasons.find(x => x.season === s);
 const completed = () => M.seasons.filter(s => !s.isCurrent);
+// Long yearly lists show the newest few; the rest sit behind "Show all".
+const capList = (items, n) => items.slice(0, n).join('') + (items.length > n ? `<details class="more-dd"><summary>Show all ${items.length}</summary><div class="rows">${items.slice(n).join('')}</div></details>` : '');
 const posLabel = pid => { const p = M.playerPos(pid); return p ? ' · ' + p : ''; };
 // Every player name opens his page in this league (see viewPlayer); a capture-phase handler below follows the tap
 // even when the name sits inside a row that opens something else.
@@ -192,11 +194,24 @@ document.addEventListener('click', e => {
 });
 
 // ---------- tabs ----------
+// The newest 5 seasons get their own tab; older ones live in an "Older" picker (the one open also gets a tab).
+function seasonTabs(route) {
+  const pill = s => `<a class="pill${route.view === 'season' && route.season === s.season ? ' on' : ''}" href="${PX}s${s.season}">${s.isCurrent ? '<span class="dot"></span>' : ''}${s.season}</a>`;
+  const recent = M.seasons.slice(0, 5); const older = M.seasons.slice(5);
+  const out = recent.map(pill);
+  if (older.length) {
+    const open = older.find(s => route.view === 'season' && route.season === s.season);
+    if (open) out.push(pill(open));
+    out.push(`<select class="pill older-sel" aria-label="Older seasons"><option value="">${open ? 'Other years' : 'Older'}</option>${older.map(s => `<option value="${s.season}">${s.season}</option>`).join('')}</select>`);
+  }
+  return out;
+}
+document.addEventListener('change', e => { const sel = e.target.closest && e.target.closest('select.older-sel'); if (sel && sel.value) location.hash = PX + 's' + sel.value; });
 function renderTabs(route) {
   const items = [`<a class="pill${route.view === 'all' ? ' on' : ''}" href="${PX}all">All-Time</a>`, `<a class="pill${route.view === 'records' ? ' on' : ''}" href="${PX}records">Records</a>`, `<a class="pill${route.view === 'recap' ? ' on' : ''}" href="${PX}recap">Weekly recap</a>`, `<a class="pill${route.view === 'playoffs' ? ' on' : ''}" href="${PX}playoffs">Playoffs</a>`, `<a class="pill${route.view === 'search' ? ' on' : ''}" href="${PX}search">${SEARCH_ICON} Stat search</a>`, `<a class="pill${route.view === 'compare' ? ' on' : ''}" href="${PX}vs">Head to head</a>`,
     `<a class="pill${route.view === 'drafts' ? ' on' : ''}" href="${PX}drafts">Drafts</a>`, `<a class="pill${route.view === 'awards' ? ' on' : ''}" href="${PX}awards">Awards</a>`, `<a class="pill${route.view === 'matchups' ? ' on' : ''}" href="${PX}matchups">Matchup history</a>`]
     .concat(['<span class="tabs-label" aria-hidden="true">Seasons</span>'])
-    .concat(M.seasons.map(s => `<a class="pill${route.view === 'season' && route.season === s.season ? ' on' : ''}" href="${PX}s${s.season}">${s.isCurrent ? '<span class="dot"></span>' : ''}${s.season}</a>`));
+    .concat(seasonTabs(route));
   $tabs.innerHTML = items.join('');
   const on = $tabs.querySelector('.on');
   if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -210,9 +225,7 @@ function viewAll() {
 
 // ---------- Finish grid (All-Time tab) ----------
 // Every manager's regular-season finish, every season. Gold = champion, silver = runner-up, brown = last place.
-function finishGrid() {
-  const seasons = M.seasons.slice().reverse();
-  if (!seasons.length || M.leaderboard.length < 2) return '';
+function finishGridHtml(seasons) {
   const cols = `grid-template-columns:var(--fname, 140px) repeat(${seasons.length}, minmax(46px, 1fr))`;
   const head = `<div class="frow" style="${cols}"><span></span>${seasons.map(S => `<a class="fhead" href="${PX}s${S.season}">${S.season}${S.status === 'complete' ? '' : '*'}</a>`).join('')}</div>`;
   const rows = M.leaderboard.slice().sort((a, b) => b.winPct - a.winPct).map(c => `<div class="frow" style="${cols}"><a class="fname" href="${mlink(c.id)}">${name(c.id)}</a>${seasons.map(S => {
@@ -225,13 +238,34 @@ function finishGrid() {
     return `<a class="fcell ${cls}" href="${PX}s${S.season}" title="${S.season}: ${what} · ${wl(st.wins, st.losses, st.ties)}">${S.champion === r ? '★ ' : ''}${st.rank}</a>`;
   }).join('')}</div>`).join('');
   const key = (c, t) => `<span><i class="fcell ${c}"></i>${t}</span>`;
-  return section(`<div class="head"><h2>Finish grid</h2><span class="note">Regular-season finish, every year</span></div>
-    <div class="scroll"><div class="fgrid">${head}${rows}</div></div>
-    <div class="fkey">${key('champ', 'Champion')}${key('runner', 'Runner-up')}${key('last', 'Last place')}${key('po', 'Playoffs')}${key('', 'Missed')}</div>
-    <span class="note">Number = regular-season finish.${seasons.some(S => S.status !== 'complete') ? ' * = season in progress.' : ''} Dashed = not in the league that year. Tap a box for that season.</span>`);
+  return { grid: `<div class="scroll"><div class="fgrid">${head}${rows}</div></div>`, key: `<div class="fkey">${key('champ', 'Champion')}${key('runner', 'Runner-up')}${key('last', 'Last place')}${key('po', 'Playoffs')}${key('', 'Missed')}</div>` };
 }
+function finishGrid() {
+  const all = M.seasons.slice().reverse();
+  if (!all.length || M.leaderboard.length < 2) return '';
+  const shown = all.slice(-10);
+  const g = finishGridHtml(shown);
+  return section(`<div class="head"><h2>Finish grid</h2>${all.length > shown.length ? `<button type="button" class="btn sm" data-finish-all>All ${all.length} seasons</button>` : '<span class="note">Regular-season finish, every year</span>'}</div>
+    ${g.grid}${g.key}
+    <span class="note">Number = regular-season finish.${all.length > shown.length ? ' Last ' + shown.length + ' seasons shown.' : ''}${all.some(S => S.status !== 'complete') ? ' * = season in progress.' : ''} Dashed = not in the league that year. Tap a box for that season.</span>`);
+}
+function openFinishAll() {
+  let dlg = document.getElementById('finish-modal');
+  if (!dlg) {
+    dlg = document.createElement('dialog'); dlg.id = 'finish-modal'; dlg.className = 'modal xwide'; dlg.setAttribute('aria-labelledby', 'finish-title');
+    document.body.appendChild(dlg);
+    dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]') || e.target.closest('a[href]')) dlg.close(); });
+  }
+  const all = M.seasons.slice().reverse(); const g = finishGridHtml(all);
+  dlg.innerHTML = `<div class="modal-card"><div class="line2" style="align-items:center"><h2 id="finish-title" style="font-size:18px">Finish grid · every season</h2>
+    <button type="button" class="close" data-close aria-label="Close">✕</button></div>${g.grid}${g.key}</div>`;
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  const sc = dlg.querySelector('.scroll'); if (sc) sc.scrollLeft = sc.scrollWidth;
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-finish-all]')) { e.preventDefault(); openFinishAll(); } });
 
 // ---------- Records tab ----------
+document.addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (!b) return; const mid = b.closest('table').querySelector('tbody.mid'); if (!b.dataset.label) b.dataset.label = b.textContent; mid.hidden = !mid.hidden; b.textContent = mid.hidden ? b.dataset.label : 'Show less'; });
 function viewRecords() {
   const parts = allTimeParts();
   const seasons = M.seasons.slice().reverse();
@@ -239,6 +273,8 @@ function viewRecords() {
   const out = [section(`<div class="eyebrow">${MARK} ${esc(LG.name)} · records</div>
     <h1>Records and stats <span class="soft">from every season.</span></h1>`, 'hero')];
   const pctS = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
+  // Over 10 rows: the top 5 and bottom 5 show; the middle opens with Show all.
+  const midCap = rows => rows.length <= 10 ? rows.join('') : rows.slice(0, 5).join('') + `</tbody><tbody class="mid" hidden>${rows.slice(5, -5).join('')}</tbody><tbody><tr class="midbtn"><td colspan="9"><button type="button" class="linkbtn" data-mid>Show all ${rows.length}</button></td></tr>` + rows.slice(-5).join('');
   const rate = v => v.toFixed(3).replace(/^0/, '');
   const ppgOf = (S, r) => S.st[r].pf / Math.max(1, S.st[r].games);
   const lgPpg = S => S.rids.reduce((t, x) => t + ppgOf(S, x), 0) / S.rids.length;
@@ -253,15 +289,15 @@ function viewRecords() {
     const who = x => `<a href="${mlink(x.S.ownerOf[x.r])}" style="text-decoration:none">${name(x.S.ownerOf[x.r])}</a> <span class="note">${x.S.season}</span>`;
     const tiles = [['Most dominant title', champs[0], `Would have beaten ${Math.round(champs[0].ap * 100)}% of the league each week`, 'gold-t']];
     if (lasts.length) tiles.push(['Most deserved last place', lasts[0], `${pctS(lasts[0].vs)} vs. league scoring`, 'down']);
-    if (lasts.length > 1) { const u = lasts[lasts.length - 1]; tiles.push(['Unluckiest last place', u, `${u.vs >= 0 ? 'Outscored' : 'Scored'} the league average (${pctS(u.vs)})`, '']); }
+    if (lasts.length > 1) { const u = lasts[lasts.length - 1]; tiles.push(['Unluckiest last place', u, u.vs >= 0 ? `Outscored the league average (${pctS(u.vs)})` : `Best all-play of any last place (${rate(u.ap)})`, '']); }
     out.push(section(`<div class="head"><h2>Season comparisons</h2><span class="note">Finished seasons</span></div>
       <div class="cmp3">${tiles.map(t => `<div class="cmp"><span class="k ${t[3]}">${t[0]}</span><b>${name(t[1].S.ownerOf[t[1].r])} ${t[1].S.season}</b><span class="note">${t[2]}</span></div>`).join('')}</div>
       <h3 class="subh">Title runs, ranked</h3>
-      <div class="scroll"><table class="table"><thead><tr><th>Champion</th><th>Record</th><th>Seed</th><th>PPG</th><th>vs. league</th><th>Playoff PPG</th><th>All-play</th></tr></thead><tbody>
-      ${champs.map(x => `<tr><td class="t"><span class="gold-t">★</span> ${who(x)}</td><td>${wl(x.st.wins, x.st.losses, x.st.ties)}</td><td>${x.st.rank}</td><td>${f1(x.ppg)}</td><td class="up">${pctS(x.vs)}</td><td>${f1(x.poPpg)}</td><td>${rate(x.ap)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="scroll"><table class="table"><thead><tr><th>#</th><th style="text-align:left">Champion</th><th>Record</th><th>Seed</th><th>PPG</th><th>vs. league</th><th>Playoff PPG</th><th>All-play</th></tr></thead><tbody>
+      ${midCap(champs.map((x, i) => `<tr><td class="rk">${i + 1}</td><td class="t"><span class="gold-t">★</span> ${who(x)}</td><td>${wl(x.st.wins, x.st.losses, x.st.ties)}</td><td>${x.st.rank}</td><td>${f1(x.ppg)}</td><td class="up">${pctS(x.vs)}</td><td>${f1(x.poPpg)}</td><td>${rate(x.ap)}</td></tr>`))}</tbody></table></div>
       ${lasts.length ? `<h3 class="subh">Last-place seasons, worst first</h3>
-      <div class="scroll"><table class="table"><thead><tr><th>Last place</th><th>Record</th><th>PPG</th><th>vs. league</th><th>All-play</th></tr></thead><tbody>
-      ${lasts.map(x => `<tr><td class="t">${who(x)}</td><td>${wl(x.st.wins, x.st.losses, x.st.ties)}</td><td>${f1(x.ppg)}</td><td class="${x.vs >= 0 ? 'up' : 'down'}">${pctS(x.vs)}</td><td>${rate(x.ap)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="scroll"><table class="table"><thead><tr><th>#</th><th style="text-align:left">Last place</th><th>Record</th><th>PPG</th><th>vs. league</th><th>All-play</th></tr></thead><tbody>
+      ${midCap(lasts.map((x, i) => `<tr><td class="rk">${i + 1}</td><td class="t">${who(x)}</td><td>${wl(x.st.wins, x.st.losses, x.st.ties)}</td><td>${f1(x.ppg)}</td><td class="${x.vs >= 0 ? 'up' : 'down'}">${pctS(x.vs)}</td><td>${rate(x.ap)}</td></tr>`))}</tbody></table></div>` : ''}
       <span class="note">Ranked by all-play: how often a team would have won playing every other team every week, which takes schedule luck out. vs. league = points per game compared with that year's league average.</span>`));
   }
 
@@ -387,16 +423,16 @@ function allTimeParts() {
   }
 
   if (done.length) {
-    out.push(section(`<h2>Trophy case</h2><div class="rows">${done.map(s => `
+    out.push(section(`<h2>Trophy case</h2><div class="rows">${capList(done.map(s => `
       <a class="row r-trophy" href="${PX}s${s.season}"><span class="year">${s.season}</span>
       <span class="stack"><span class="name">${s.champion ? name(s.ownerOf[s.champion]) : '—'}</span>
       <span class="sub">Runner-up ${s.runnerUp ? name(s.ownerOf[s.runnerUp]) : '—'} · Last ${s.lastPlace ? name(s.ownerOf[s.lastPlace]) : '—'}</span></span>
-      ${TROPHY(GOLD)}</a>`).join('')}</div>`));
+      ${TROPHY(GOLD)}</a>`), 5)}</div>`));
 
     out.push(section(`<div class="head"><h2>Wall of Shame</h2><span class="note">Toilet bowl losers, every year</span></div>
-      <div class="rows">${done.filter(s => s.lastPlace).map(s => { const st = s.st[s.lastPlace]; return `
+      <div class="rows">${capList(done.filter(s => s.lastPlace).map(s => { const st = s.st[s.lastPlace]; return `
       <a class="row r-trophy" href="${mlink(s.ownerOf[s.lastPlace])}"><span class="year">${s.season}</span>
-      <span class="stack"><span class="name">${name(s.ownerOf[s.lastPlace])}</span><span class="sub">${s.toiletBowl ? 'Lost the toilet bowl · ' : ''}${wl(st.wins, st.losses, st.ties)} regular season</span></span>${DOWN}</a>`; }).join('')}</div>`));
+      <span class="stack"><span class="name">${name(s.ownerOf[s.lastPlace])}</span><span class="sub">${s.toiletBowl ? 'Lost the toilet bowl · ' : ''}${wl(st.wins, st.losses, st.ties)} regular season</span></span>${DOWN}</a>`; }), 5)}</div>`));
   }
 
   const lb = M.leaderboard;
