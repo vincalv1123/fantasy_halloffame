@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612161600';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161600';
-import { buildModel, optimalPoints } from './model.js?v=202612161600';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161600';
+import { CONFIG } from './config.js?v=202612161625';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161625';
+import { buildModel, optimalPoints } from './model.js?v=202612161625';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161625';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -77,6 +77,7 @@ document.addEventListener('click', e => {
   const box = t.closest('section');
   box.querySelectorAll('button[data-atmode]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   box.querySelectorAll('[data-at]').forEach(d => { d.hidden = d.dataset.at !== t.dataset.atmode; });
+  t.parentNode.dataset.mode = t.dataset.atmode;
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-sort]');
@@ -251,8 +252,8 @@ function viewAll() {
   };
   const atCols = avg => standingsColumns([{ key: 'seasons', label: 'Yrs', sortable: true, cell: r => cellNum(String(r.v.seasons), '#8A9C9F') }])
     .concat([{ key: 'titles', label: avg ? 'Titles/yr' : 'Titles', sortable: true, cell: r => cellNum(avg ? r.v.titles.toFixed(2) : String(r.v.titles)) }]);
-  out.push(section(`<div class="head"><h2>All-time standings</h2><div class="chips" role="group" aria-label="Totals or per-season averages">
-      <button type="button" class="pill on" data-atmode="total" aria-pressed="true">Total</button><button type="button" class="pill" data-atmode="avg" aria-pressed="false">Per season</button></div></div>
+  out.push(section(`<div class="head"><h2>All-time standings</h2><div class="switch" role="group" aria-label="Totals or per-season averages" data-mode="total">
+      <button type="button" class="on" data-atmode="total" aria-pressed="true">Total</button><button type="button" data-atmode="avg" aria-pressed="false">Per season</button></div></div>
     <div data-at="total">${sortTable(atCols(false), lb.map(c => atRow(c, false)), { key: 'wins' })}
       <span class="note">${NOW_NOTE}Regular season · tap a column to sort. W–L sorts by win %. ★ = titles.</span></div>
     <div data-at="avg" hidden>${sortTable(atCols(true), lb.map(c => atRow(c, true)), { key: 'wins' })}
