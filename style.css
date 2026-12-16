@@ -525,3 +525,4 @@ select.older-sel option { background: var(--bg); color: var(--fg); }
 .modal.xwide { max-width: min(1100px, calc(100vw - 32px)); }
 .btn.sm { min-height: 40px; padding: 0 14px; font-size: 12px; }
 .table tr.midbtn td { text-align: center; font-family: var(--font); }
+.more-hide { display: block; padding: 12px 0 4px; font-size: 13px; color: var(--fg-2); }

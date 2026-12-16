@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612161755';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161755';
-import { buildModel, optimalPoints } from './model.js?v=202612161755';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161755';
+import { CONFIG } from './config.js?v=202612161805';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161805';
+import { buildModel, optimalPoints } from './model.js?v=202612161805';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161805';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -42,7 +42,8 @@ const section = (inner, cls = '') => `<section class="${cls}"><div class="wrap">
 const seasonOf = s => M.seasons.find(x => x.season === s);
 const completed = () => M.seasons.filter(s => !s.isCurrent);
 // Long yearly lists show the newest few; the rest sit behind "Show all".
-const capList = (items, n) => items.slice(0, n).join('') + (items.length > n ? `<details class="more-dd"><summary>Show all ${items.length}</summary><div class="rows">${items.slice(n).join('')}</div></details>` : '');
+const capList = (items, n) => items.slice(0, n).join('') + (items.length > n ? `<details class="more-dd"><summary>Show all ${items.length}</summary><div class="rows">${items.slice(n).join('')}</div><button type="button" class="linkbtn more-hide" data-hide>Hide</button></details>` : '');
+document.addEventListener('click', e => { const b = e.target.closest('[data-hide]'); if (!b) return; const d = b.closest('details'); d.open = false; const r = d.getBoundingClientRect(); if (r.top < 0) d.scrollIntoView({ block: 'center' }); });
 const posLabel = pid => { const p = M.playerPos(pid); return p ? ' · ' + p : ''; };
 // Every player name opens his page in this league (see viewPlayer); a capture-phase handler below follows the tap
 // even when the name sits inside a row that opens something else.
