@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612161545';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161545';
-import { buildModel, optimalPoints } from './model.js?v=202612161545';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161545';
+import { CONFIG } from './config.js?v=202612161600';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161600';
+import { buildModel, optimalPoints } from './model.js?v=202612161600';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161600';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -71,6 +71,13 @@ function sortBody(id) {
   const rows = T.rows.slice().sort((a, b) => (T.desc ? b.v[T.key] - a.v[T.key] : a.v[T.key] - b.v[T.key]) || (b.v.tie || 0) - (a.v.tie || 0));
   return rows.map((r, i) => `<tr class="${T.cut && T.key === T.cutKey && T.desc && i === T.cut ? 'cut' : ''}">${T.cols.map(c => c.cell(r, i)).join('')}</tr>`).join('');
 }
+document.addEventListener('click', e => {
+  const t = e.target.closest('button[data-atmode]');
+  if (!t) return;
+  const box = t.closest('section');
+  box.querySelectorAll('button[data-atmode]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  box.querySelectorAll('[data-at]').forEach(d => { d.hidden = d.dataset.at !== t.dataset.atmode; });
+});
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-sort]');
   if (!b) return;
@@ -227,12 +234,29 @@ function viewAll() {
   }
 
   const lb = M.leaderboard;
-  const atRows = lb.map(c => ({ name: nowDot(c.id) + name(c.id), href: mlink(c.id), wl: wl(c.wins, c.losses, c.ties),
-    tag: c.titles ? ` <span class="note gold-t">${'★'.repeat(Math.min(c.titles, 5))}</span>` : '',
-    v: { wins: c.winPct, pf: c.pf, pa: c.pa, maxPf: c.maxPf, ap: c.allPlayPct, seasons: c.bySeason.length, titles: c.titles, tie: c.pf } }));
-  out.push(section(`<div class="head"><h2>All-time standings</h2><span class="note">Regular season · tap a column to sort</span></div>
-    ${sortTable(standingsColumns([{ key: 'seasons', label: 'Yrs', sortable: true, cell: r => cellNum(String(r.v.seasons), '#8A9C9F') }]).concat([{ key: 'titles', label: 'Titles', sortable: true, cell: r => cellNum(String(r.v.titles)) }]), atRows, { key: 'wins' })}
-    <span class="note">${NOW_NOTE}W–L sorts by win %. ★ = titles.</span>`));
+  // Per-season mode divides by seasons played. The season in progress counts as the share of its regular season played.
+  const curS = M.seasons.find(S => S.isCurrent && S.status !== 'complete');
+  const yrsOf = c => c.bySeason.reduce((t, b) => {
+    if (!(curS && b.season === curS.season)) return t + 1;
+    return t + Math.min(1, (curS.st[b.rid] ? curS.st[b.rid].games : 0) / Math.max(1, curS.playoffWeekStart - 1));
+  }, 0);
+  const doneYrs = c => c.bySeason.filter(b => !(curS && b.season === curS.season)).length;
+  const atRow = (c, avg) => {
+    const y = Math.max(yrsOf(c), 1e-9); const dy = doneYrs(c);
+    const rec = avg ? f1(c.wins / y) + '–' + f1(c.losses / y) + (c.ties ? '–' + f1(c.ties / y) : '') : wl(c.wins, c.losses, c.ties);
+    return { name: nowDot(c.id) + name(c.id), href: mlink(c.id), wl: rec,
+      tag: c.titles ? ` <span class="note gold-t">${'★'.repeat(Math.min(c.titles, 5))}</span>` : '',
+      v: { wins: c.winPct, pf: avg ? c.pf / y : c.pf, pa: avg ? c.pa / y : c.pa, maxPf: avg ? c.maxPf / y : c.maxPf, ap: c.allPlayPct,
+        seasons: c.bySeason.length, titles: avg ? (dy ? c.titles / dy : 0) : c.titles, tie: avg ? c.pf / y : c.pf } };
+  };
+  const atCols = avg => standingsColumns([{ key: 'seasons', label: 'Yrs', sortable: true, cell: r => cellNum(String(r.v.seasons), '#8A9C9F') }])
+    .concat([{ key: 'titles', label: avg ? 'Titles/yr' : 'Titles', sortable: true, cell: r => cellNum(avg ? r.v.titles.toFixed(2) : String(r.v.titles)) }]);
+  out.push(section(`<div class="head"><h2>All-time standings</h2><div class="chips" role="group" aria-label="Totals or per-season averages">
+      <button type="button" class="pill on" data-atmode="total" aria-pressed="true">Total</button><button type="button" class="pill" data-atmode="avg" aria-pressed="false">Per season</button></div></div>
+    <div data-at="total">${sortTable(atCols(false), lb.map(c => atRow(c, false)), { key: 'wins' })}
+      <span class="note">${NOW_NOTE}Regular season · tap a column to sort. W–L sorts by win %. ★ = titles.</span></div>
+    <div data-at="avg" hidden>${sortTable(atCols(true), lb.map(c => atRow(c, true)), { key: 'wins' })}
+      <span class="note">${NOW_NOTE}Regular season, averaged per season played${curS ? ` (${curS.season} counts as the part played so far)` : ''}. Win % and all-play are already rates. Titles/yr counts finished seasons only.</span></div>`));
   out.push(section(`<div class="head"><h2>Manager Score</h2><span class="note">Career · 0–100 · 50 is average</span></div>
     <div class="rows">${lb.map((c, i) => {
       const best = i === 0; const worst = i === lb.length - 1 && lb.length > 1;

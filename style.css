@@ -175,6 +175,7 @@ a.card:hover { background: var(--panel-2); }
 .steps b { color: var(--fg); font-weight: 500; }
 .card.sel { outline: 1px solid var(--gold); }
 .chips .pill { text-decoration: none; }
+button.pill { background: transparent; font: inherit; cursor: pointer; }
 
 /* Draft grades, matchup previews */
 .grade { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--ink); font-weight: 700; font-size: 15px; }
