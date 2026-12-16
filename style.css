@@ -516,3 +516,4 @@ a.fcell:hover { outline: 1px solid var(--fg-2); }
 .cmp .k.gold-t { color: var(--gold); } .cmp .k.down { color: var(--down); }
 .cmp b { font-size: 15px; font-weight: 600; }
 @media (max-width: 600px) { .fgrid { --fname: 96px; } .fname { font-size: 12px; } }
+.career-dd > summary > .note.up { color: var(--up); } .career-dd > summary > .note.down { color: var(--down); }

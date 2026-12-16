@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612161710';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161710';
-import { buildModel, optimalPoints } from './model.js?v=202612161710';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161710';
+import { CONFIG } from './config.js?v=202612161720';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161720';
+import { buildModel, optimalPoints } from './model.js?v=202612161720';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161720';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -318,16 +318,6 @@ function viewRecords() {
       <span class="note">Regular season and playoffs for single games; regular season for full seasons. Signature player = most starts for that manager (kickers and defenses left out).${seasons.some(S => S.status !== 'complete') ? ' * = season in progress.' : ''} Tap a week for the game.</span>`));
   }
 
-  // Best waiver pickups across every season.
-  const adds = [];
-  seasons.forEach(S => S.rids.forEach(r => ((S.waivers[r] && S.waivers[r].list) || []).forEach(a => adds.push({ a, S, o: S.ownerOf[r] }))));
-  if (adds.length) {
-    out.push(section(`<div class="head"><h2>Best waiver pickups</h2><span class="note">Every season</span></div>
-      <div class="scroll"><table class="table"><thead><tr><th>Player</th><th style="text-align:left">Added by</th><th>When</th><th>Starts</th><th>Pts after</th><th>Above repl.</th></tr></thead><tbody>
-      ${adds.sort((x, y) => y.a.pts - x.a.pts).slice(0, 10).map(({ a, S, o }) => `<tr><td class="t">${player(a.pid)} <span class="note">${esc(a.pos || M.playerPos(a.pid) || '')}</span></td><td class="t" style="font-weight:400">${name(o)}</td><td>${S.season}${S.status !== 'complete' ? '*' : ''} · W${a.week}</td><td>${a.starts}</td><td>${f1(a.raw || 0)}</td><td class="up">+${f1(a.pts)}</td></tr>`).join('')}</tbody></table></div>
-      <span class="note">Pts after = his points for that team after the add. Above repl. = the value the season pages use: points above a replacement-level starter at his position.</span>`));
-  }
-
   // Bench heartbreaks: losses the manager's own best lineup would have won.
   const hb = [];
   seasons.forEach(S => S.games.filter(g => g.week <= S.scoredThrough && g.ap !== g.bp).forEach(g => {
@@ -504,7 +494,7 @@ function allTimeParts() {
   const flat = f => [].concat.apply([], done2.map(f));
   const hdr = (t, cls) => `<span class="note${cls ? ' ' + cls : ''}" style="text-transform:uppercase;letter-spacing:.05em;font-size:11px">${t}</span>`;
   const gradeTag = g => (g ? `<span class="grade sm" style="background:${GRADE_COLORS[g]};margin-right:8px">${g}</span>` : '');
-  const pickups = flat(S => [].concat.apply([], S.rids.map(r => (S.waivers[r].list || []).map(x => ({ S, r, ...x }))))).sort((p, q) => q.pts - p.pts).slice(0, 5);
+  const pickups = flat(S => [].concat.apply([], S.rids.map(r => (S.waivers[r].list || []).map(x => ({ S, r, ...x }))))).sort((p, q) => q.pts - p.pts).slice(0, 10);
   const finished = new Set(done2.map(S => S.season));
   const wins = [].concat.apply([], M.allTrades.filter(t => finished.has(t.season)).map(t => t.sides.map(sd => ({ t, sd })))).sort((p, q) => q.sd.net - p.sd.net).slice(0, 5);
   const steals = flat(S => (S.steal ? S.picks.filter(p => p.pos !== 'K' && p.pos !== 'DEF').map(p => ({ S, p })) : [])).sort((p, q) => q.p.value - p.p.value).slice(0, 5);
@@ -516,7 +506,8 @@ function allTimeParts() {
   const rankCard = (key, title, cls, list, card, row) => {
     if (!list.length) return;
     RANKS[key] = { title, rows: list.map((x, i) => row(x, i + 1)).join('') };
-    cards.push(`<button type="button" class="box tradebtn" data-rank="${key}">${hdr(title + ' · tap for the ' + (cls === 'up' ? 'top' : 'bottom') + ' ' + list.length, cls)}${card(list[0])}</button>`);
+    cards.push(`<details class="box career-dd"><summary style="list-style:none;cursor:pointer">${hdr(title + ' · tap for the ' + (cls === 'up' ? 'top' : 'bottom') + ' ' + list.length, cls)}${card(list[0])}</summary>
+      <div class="rows" style="margin-top:8px">${RANKS[key].rows}</div></details>`);
   };
   const rrow = (n, attrs, main, sub, val, cls) => `<button type="button" class="row rowbtn" ${attrs} style="grid-template-columns:28px minmax(0,1fr) auto;text-align:left;width:100%">
     <span class="year">${n}</span><span class="stack"><span class="name" style="font-size:14px">${main}</span><span class="sub">${sub}</span></span><span class="num ${cls}" style="font-size:14px;display:flex;align-items:center">${val}</span></button>`;
