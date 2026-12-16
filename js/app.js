@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612161745';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161745';
-import { buildModel, optimalPoints } from './model.js?v=202612161745';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161745';
+import { CONFIG } from './config.js?v=202612161755';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161755';
+import { buildModel, optimalPoints } from './model.js?v=202612161755';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161755';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -480,8 +480,10 @@ function allTimeParts() {
 
   // Everything from here to the head-to-head grid lives on the Records tab.
   out = rec;
-  if (M.records.length) {
-    out.push(section(`<h2>Single-game records</h2><div class="tiles">${M.records.map(r => `
+  // Streaks have their own section (Streaks & droughts), so only single games here.
+  const gameRecs = M.records.filter(r => !/streak/i.test(r.label || r.title || r.name || ''));
+  if (gameRecs.length) {
+    out.push(section(`<h2>Single-game records</h2><div class="tiles">${gameRecs.map(r => `
       ${(() => { const S = seasonOf(r.season); const key = r.week && r.owner ? gameKey(S, r.week, ridOf(S, r.owner)) : null;
         const inner = `${r.isNew ? '<span class="tag gold" style="align-self:flex-start">New record</span>' : ''}
       <span class="k">${esc(r.label)}</span><span class="v">${esc(r.display)}</span><span class="w">${esc(r.who)}</span>
