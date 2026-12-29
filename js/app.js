@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612161840';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612161840';
-import { buildModel, optimalPoints } from './model.js?v=202612161840';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612161840';
+import { CONFIG } from './config.js?v=202612290700';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612290700';
+import { buildModel, optimalPoints } from './model.js?v=202612290700';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612290700';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -40,7 +40,8 @@ const GOLD = '#E8B04B';
 const SEARCH_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
 const section = (inner, cls = '') => `<section class="${cls}"><div class="wrap">${inner}</div></section>`;
 const seasonOf = s => M.seasons.find(x => x.season === s);
-const completed = () => M.seasons.filter(s => !s.isCurrent);
+// A season counts as finished once its champion is decided, even before Sleeper starts next year's league.
+const completed = () => M.seasons.filter(s => !s.isCurrent || s.champion != null);
 // Long yearly lists show the newest few; the rest sit behind "Show all".
 const capList = (items, n) => items.slice(0, n).join('') + (items.length > n ? `<details class="more-dd"><summary>Show all ${items.length}</summary><div class="rows">${items.slice(n).join('')}</div><button type="button" class="linkbtn more-hide" data-hide>Hide</button></details>` : '');
 document.addEventListener('click', e => { const b = e.target.closest('[data-hide]'); if (!b) return; const d = b.closest('details'); d.open = false; const r = d.getBoundingClientRect(); if (r.top < 0) d.scrollIntoView({ block: 'center' }); });
@@ -1089,7 +1090,7 @@ function managerSeasonAwards(x) {
 }
 function managerCareerAwards(id, list) {
   const won = {};
-  list.filter(x => !x.S.isCurrent).forEach(x => seasonAwards(x.S).filter(a => a.rid === x.r).forEach(a => {
+  list.filter(x => !x.S.isCurrent || x.S.champion != null).forEach(x => seasonAwards(x.S).filter(a => a.rid === x.r).forEach(a => {
     const k = a.key === 'sacko' ? 'Sacko' : a.k;
     const w = won[k] = won[k] || { k, key: a.key, good: a.good, major: a.major, years: [] };
     w.years.push(x.S.season);
@@ -1114,7 +1115,7 @@ function viewManager(id, seasonSel) {
   const rank = lb.findIndex(x => x.id === id) + 1;
   const list = managerSeasons(id);
   const sel = seasonSel ? list.find(x => x.S.season === seasonSel) : null;
-  const completedPlayed = list.filter(x => !x.S.isCurrent).length;
+  const completedPlayed = list.filter(x => !x.S.isCurrent || x.S.champion != null).length;
   const tag = rank === 1 ? '<span class="tag gold">Best manager</span>' : rank === lb.length && lb.length > 1 ? '<span class="tag down">Worst manager</span>' : '';
   const W = scoreWeights();
   const out = [];
@@ -1440,6 +1441,9 @@ function bracketSection(S) {
 
 function viewPlayoffs() {
   const done = completed();
+  // The season being played joins the playoff tables as soon as its bracket is set, week by week.
+  const live = M.seasons.find(S => S.isCurrent && !S.champion && bracketStarted(S));
+  const pl = live ? [live].concat(done) : done;
   const out = [];
   out.push(section(`<div class="eyebrow">${TROPHY(GOLD, 13)} Playoff history</div>
     <h1>Every bracket, every year. <span class="soft">Who shows up when it counts.</span></h1>`, 'hero'));
@@ -1447,7 +1451,7 @@ function viewPlayoffs() {
   // Career playoff table.
   const P = {};
   const row = id => (P[id] = P[id] || { id, apps: 0, byes: 0, w: 0, l: 0, pts: 0, games: 0, finals: 0, titles: 0, regPts: 0, regGames: 0 });
-  done.forEach(S => {
+  pl.forEach(S => {
     const byes = byeCountFor(S);
     S.playoffRids.forEach(r => { const x = row(S.ownerOf[r]); x.apps++; if (S.st[r].rank <= byes) x.byes++; });
     S.finalists.forEach(r => { row(S.ownerOf[r]).finals++; });
@@ -1472,13 +1476,13 @@ function viewPlayoffs() {
     { key: 'ppg', label: 'PPG', sortable: true, cell: r => cellNum(r.v.ppg ? f1(r.v.ppg) : '—', '#C9D3D2') },
     { key: 'clutch', label: 'Clutch', sortable: true, cell: r => `<td class="${sign(r.v.clutch)}">${r.v.ppg ? signed(r.v.clutch) + '%' : '—'}</td>` }
   ];
-  out.push(section(`<div class="head"><h2>Playoff standings</h2><span class="note">Finished seasons · tap a column to sort</span></div>
+  out.push(section(`<div class="head"><h2>Playoff standings</h2><span class="note">${live ? 'Includes ' + live.season + ' so far' : 'Every season'} · tap a column to sort</span></div>
     ${rows.length ? sortTable(cols, rows, { key: 'titles' }) : '<p class="lead">No finished playoffs yet.</p>'}
     <span class="note">${NOW_NOTE}Apps = playoff appearances. Byes = first-round byes. W–L and PPG count championship-bracket games only (no 3rd-place or consolation games). Clutch = playoff PPG vs. regular-season PPG.</span>`));
 
   // Playoff records.
   const all = [];
-  done.forEach(S => S.games.filter(g => g.playoff).forEach(g => all.push({ S, g })));
+  pl.forEach(S => S.games.filter(g => g.playoff).forEach(g => all.push({ S, g })));
   if (all.length) {
     const flat = [].concat.apply([], all.map(({ S, g }) => [{ S, g, r: g.a, me: g.ap, them: g.bp, opp: g.b }, { S, g, r: g.b, me: g.bp, them: g.ap, opp: g.a }]));
     const hi = flat.slice().sort((a, b) => b.me - a.me)[0];
@@ -2148,7 +2152,7 @@ function viewAwards() {
 
   // Award cabinet: count per manager (finished seasons only).
   const cab = {};
-  bySeason.filter(x => !x.S.isCurrent).forEach(({ S, list }) => list.forEach(a => {
+  bySeason.filter(x => !x.S.isCurrent || x.S.champion != null).forEach(({ S, list }) => list.forEach(a => {
     const id = S.ownerOf[a.rid];
     const c = cab[id] = cab[id] || { id, major: 0, good: 0, bad: 0, items: {} };
     if (a.major) c.major++; else if (a.good) c.good++; else c.bad++;

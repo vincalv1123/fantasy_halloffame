@@ -1,7 +1,7 @@
 // Turns raw Sleeper data into every stat, award and score the site shows.
 // Pure functions only: nothing here touches the page or the network.
 
-import { CONFIG } from './config.js?v=202612161840';
+import { CONFIG } from './config.js?v=202612290700';
 
 const ELIGIBLE = {
   QB: ['QB'], RB: ['RB'], WR: ['WR'], TE: ['TE'], K: ['K'], DEF: ['DEF'],
@@ -71,6 +71,66 @@ export function optimalPoints(slots, playerIds, pointsById, positionOf) {
   return total;
 }
 
+
+// Sleeper marks bracket winners some time after a week is scored, often a day later. Until it does,
+// finished playoff games are decided from the final scores, so the bracket, title odds and everything
+// built on them move on as soon as the week is in. A slot Sleeper hasn't filled (a bye team's opponent,
+// a winner moving on) is filled the same way; ties go to the better regular-season seed.
+function fillBracket(raw, byWeek) {
+  const W = (raw.winners || []).map(m => Object.assign({}, m));
+  if (!W.length) return W;
+  const rec = {};
+  for (let w = 1; w < raw.playoffWeekStart && w <= raw.scoredThrough; w++) {
+    const groups = {};
+    Object.values(byWeek[w] || {}).forEach(m => { if (m.matchup_id != null) (groups[m.matchup_id] = groups[m.matchup_id] || []).push(m); });
+    Object.values(groups).forEach(g => { if (g.length !== 2) return;
+      g.forEach((m, i) => { const o = g[1 - i]; const x = rec[m.roster_id] = rec[m.roster_id] || { w: 0, pf: 0 };
+        x.pf += m.points || 0; if ((m.points || 0) > (o.points || 0)) x.w += 1; else if ((m.points || 0) === (o.points || 0)) x.w += 0.5; }); });
+  }
+  const order = Object.keys(rec).map(Number).sort((a, b) => rec[b].w - rec[a].w || rec[b].pf - rec[a].pf);
+  const seed = r => { const k = order.indexOf(r); return k < 0 ? 99 : k; };
+  const pts = (w, r) => (byWeek[w] && byWeek[w][r] ? byWeek[w][r].points : null);
+  const claimed = new Set();
+  W.forEach(m => [m.t1_from, m.t2_from].forEach(f => { if (f && f.w != null) claimed.add(f.w); }));
+  const res = {};
+  const rounds = [...new Set(W.map(m => m.r))].sort((a, b) => a - b);
+  rounds.forEach(rd => {
+    const inRound = W.filter(m => m.r === rd).sort((a, b) => a.m - b.m);
+    inRound.forEach(m => ['t1', 't2'].forEach(t => {
+      const f = m[t + '_from'];
+      if (typeof m[t] !== 'number' && f) { const x = f.w != null ? res[f.w] : res[f.l]; const v = x && (f.w != null ? x.w : x.l); if (typeof v === 'number') m[t] = v; }
+    }));
+    // A bye team's opponent: last round's winners that no game points to.
+    const open = [];
+    inRound.forEach(m => { if (m.p || rd === 1) return;
+      if (typeof m.t1 !== 'number' && !m.t1_from && typeof m.t2 === 'number') open.push({ m, t: 't1', known: m.t2 });
+      if (typeof m.t2 !== 'number' && !m.t2_from && typeof m.t1 === 'number') open.push({ m, t: 't2', known: m.t1 }); });
+    if (open.length) {
+      const prev = W.filter(m => m.r === rd - 1 && !m.p && !claimed.has(m.m));
+      if (prev.every(m => res[m.m] && typeof res[m.m].w === 'number')) {
+        open.sort((a, b) => seed(a.known) - seed(b.known));
+        if (raw.playoffSeedType === 1) {
+          const pool = prev.map(m => res[m.m].w).sort((a, b) => seed(b) - seed(a));
+          open.forEach((o, i) => { if (pool[i] != null) o.m[o.t] = pool[i]; });
+        } else {
+          const top = m => Math.min(seed(m.t1), seed(m.t2));
+          prev.sort((a, b) => top(b) - top(a));
+          open.forEach((o, i) => { if (prev[i]) o.m[o.t] = res[prev[i].m].w; });
+        }
+      }
+    }
+    inRound.forEach(m => {
+      const week = raw.playoffWeekStart + m.r - 1;
+      if (m.w == null && typeof m.t1 === 'number' && typeof m.t2 === 'number' && week <= raw.scoredThrough) {
+        const a = pts(week, m.t1); const b = pts(week, m.t2);
+        if (a != null && b != null) { const w = a > b ? m.t1 : b > a ? m.t2 : (seed(m.t1) <= seed(m.t2) ? m.t1 : m.t2); m.w = w; m.l = w === m.t1 ? m.t2 : m.t1; m.decidedHere = true; }
+      }
+      res[m.m] = { w: m.w, l: m.l };
+    });
+  });
+  return W;
+}
+
 function buildSeason(raw, players, isNewest, later, format, opts) {
   opts = opts || {};
   const S = {
@@ -109,6 +169,7 @@ function buildSeason(raw, players, isNewest, later, format, opts) {
     list.forEach(m => { byWeek[w][m.roster_id] = m; });
   });
   S.byWeek = byWeek;
+  raw = Object.assign({}, raw, { winners: fillBracket(raw, byWeek) });
   const scoredWeeks = [];
   for (let w = 1; w <= lastReg; w++) if (w <= raw.scoredThrough) scoredWeeks.push(w);
   S.regWeeks = scoredWeeks;
@@ -178,8 +239,9 @@ function buildSeason(raw, players, isNewest, later, format, opts) {
 
   // Champion, runner-up, last place.
   const final = raw.winners.find(m => m.p === 1);
-  S.champion = final && final.w && raw.status === 'complete' ? final.w : null;
-  S.runnerUp = final && final.l && raw.status === 'complete' ? final.l : null;
+  const finalDone = final && final.w && (raw.status === 'complete' || raw.playoffWeekStart + final.r - 1 <= raw.scoredThrough);
+  S.champion = finalDone ? final.w : null;
+  S.runnerUp = finalDone ? final.l : null;
   S.finalists = final ? [final.t1, final.t2].filter(x => typeof x === 'number') : [];
   // Last place = the toilet bowl loser. In Sleeper's losers bracket the team that loses each game
   // moves on, so the "winner" of the final (p = 1) is last. Falls back to the worst record.
