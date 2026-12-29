@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612290725';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612290725';
-import { buildModel, optimalPoints } from './model.js?v=202612290725';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612290725';
+import { CONFIG } from './config.js?v=202612290745';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612290745';
+import { buildModel, optimalPoints } from './model.js?v=202612290745';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612290745';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -333,7 +333,7 @@ function viewRecords() {
 
   // Player hall of fame: starter points only.
   const starts = []; const seasonP = {}; const started = {};
-  seasons.forEach(S => { const lastW = Math.min(S.scoredThrough, S.playoffWeekStart + 2);
+  seasons.forEach(S => { const lastW = Math.min(S.scoredThrough, S.lastWeek);
     for (let w = 1; w <= lastW; w++) Object.values(S.byWeek[w] || {}).forEach(m => { const o = S.ownerOf[m.roster_id];
       (m.starters || []).forEach(p => { if (!p || p === '0') return; const pts = (m.players_points || {})[p] || 0;
         starts.push({ p, pts, o, S, w });
@@ -823,7 +823,7 @@ function viewSeason(S) {
   const out = [];
   const nm = r => name(S.ownerOf[r]);
   const ml = r => mlink(S.ownerOf[r]);
-  const liveWeek = S.isCurrent && S.currentWeek && S.currentWeek <= S.playoffWeekStart + 2 ? S.currentWeek : null;
+  const liveWeek = S.isCurrent && S.currentWeek && S.currentWeek <= S.lastWeek ? S.currentWeek : null;
   if (S.isCurrent) {
     out.push(section(`<div class="eyebrow"><span class="tag live"><span class="dot"></span>Live</span><span id="updated">Scores refresh every ${CONFIG.liveRefreshSeconds} seconds</span></div>
       <h1>${S.season} season. <span class="soft">${liveWeek ? 'Week ' + liveWeek + ' is underway.' : 'Through Week ' + S.scoredThrough + '.'}</span></h1>`, 'hero'));
@@ -1353,6 +1353,8 @@ const ROUND_NAMES = (total, r) => (r === total ? 'Final' : r === total - 1 ? 'Se
 // ---------- Season bracket ----------
 // Sleeper's championship bracket for a season, round by round. Shown once the playoffs begin. Slots Sleeper
 // hasn't filled yet read as "winner of …"; the week being played shows live scores.
+const roundSpan = (S, r) => (S.roundSpans && S.roundSpans[r - 1]) || [S.playoffWeekStart + r - 1, S.playoffWeekStart + r - 1];
+const spanLabel = sp => (sp[1] > sp[0] ? 'Weeks ' + sp[0] + '–' + sp[1] : 'Week ' + sp[0]);
 function bracketStarted(S) {
   return (S.winners || []).some(m => typeof m.t1 === 'number' || typeof m.t2 === 'number') && (!S.isCurrent || S.scoredThrough >= S.playoffWeekStart - 1);
 }
@@ -1403,11 +1405,14 @@ function seasonBracket(S) {
       }
     }
     games.forEach(g => {
-      const m = g.m; const week = S.playoffWeekStart + rd - 1;
-      const pts = r => (r != null && S.byWeek[week] && S.byWeek[week][r] ? S.byWeek[week][r].points || 0 : null);
-      g.week = week; g.ap = pts(g.a); g.bp = pts(g.b);
+      const m = g.m; const span = roundSpan(S, rd); const week = span[1];
+      // Two-week rounds add up both weeks (the second while it's being played).
+      const pts = r => { if (r == null) return null; let t = 0; let any = false;
+        for (let w = span[0]; w <= span[1]; w++) { const e = S.byWeek[w] && S.byWeek[w][r]; if (e) { t += e.points || 0; any = true; } }
+        return any ? t : null; };
+      g.week = span[0]; g.ap = pts(g.a); g.bp = pts(g.b);
       g.done = m.w != null && week <= S.scoredThrough;
-      g.live = !g.done && S.isCurrent && S.currentWeek === week && g.a != null && g.b != null && (g.ap || 0) + (g.bp || 0) > 0;
+      g.live = !g.done && S.isCurrent && S.currentWeek >= span[0] && S.currentWeek <= span[1] && g.a != null && g.b != null && (g.ap || 0) + (g.bp || 0) > 0;
       g.w = g.done ? m.w : null;
       res[m.m] = { r: rd, a: g.a, b: g.b, w: g.w, l: g.w != null ? (g.w === g.a ? g.b : g.a) : null };
     });
@@ -1431,7 +1436,7 @@ function seasonBracket(S) {
   const champ = fin && fin.w != null ? fin.w : null;
   return `${byeTeams.length ? `<p class="note" style="margin:0 0 10px">Byes: ${byeTeams.map(r => '<span class="num">' + seed(r) + '</span> ' + name(S.ownerOf[r])).join(', ')}</p>` : ''}
     <div class="bracket">${rows.map((games, i) => { const live = games.some(g => g.live);
-      return `<div class="round"><span class="note rlabel">${ROUND_NAMES(total, i + 1)} · Week ${S.playoffWeekStart + i}${live ? ' · <span class="up">Live</span>' : ''}</span><div class="rgames">${games.map(gameBox).join('')}</div></div>`; }).join('')}</div>
+      return `<div class="round"><span class="note rlabel">${ROUND_NAMES(total, i + 1)} · ${spanLabel(roundSpan(S, i + 1))}${live ? ' · <span class="up">Live</span>' : ''}</span><div class="rgames">${games.map(gameBox).join('')}</div></div>`; }).join('')}</div>
     ${champ != null ? `<p style="margin:12px 0 0;display:flex;align-items:center;gap:8px">${TROPHY(GOLD, 16)} <b>${name(S.ownerOf[champ])}</b> <span class="note">won the ${S.season} title</span></p>` : ''}`;
 }
 function bracketSection(S) {
@@ -1557,7 +1562,7 @@ function weekGames(S, w) {
 }
 
 function historyWeeks(S) {
-  const last = Math.min(S.playoffWeekStart + 2, Math.max(S.scoredThrough, S.isCurrent ? S.currentWeek || 0 : 0));
+  const last = Math.min(S.lastWeek, Math.max(S.scoredThrough, S.isCurrent ? S.currentWeek || 0 : 0));
   const weeks = [];
   for (let w = 1; w <= last; w++) {
     const games = weekGames(S, w);

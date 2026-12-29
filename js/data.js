@@ -127,9 +127,6 @@ async function findCurrentLeagueId(state, leagueId, username) {
 async function loadSeason(league, state, isCurrent) {
   const id = league.league_id;
   const pstart = league.settings.playoff_week_start || 15;
-  const lastWeek = pstart + 2;
-  const weeks = [];
-  for (let w = 1; w <= lastWeek; w++) weeks.push(w);
   const [users, rosters, winners, losers, draftList] = await Promise.all([
     get('/league/' + id + '/users'),
     get('/league/' + id + '/rosters'),
@@ -137,6 +134,15 @@ async function loadSeason(league, state, isCurrent) {
     get('/league/' + id + '/losers_bracket').catch(() => []),
     get('/league/' + id + '/drafts').catch(() => [])
   ]);
+  // Weeks each playoff round covers, from the league's settings: the rounds the bracket needs, and
+  // Sleeper's round type (0 = one week a round, 1 = two-week final, 2 = two weeks a round).
+  const rounds = Math.max((winners || []).reduce((x, m) => Math.max(x, m.r || 0), 0), Math.ceil(Math.log2(Math.max(2, league.settings.playoff_teams || 6))));
+  const roundType = league.settings.playoff_round_type || 0;
+  const roundSpans = []; let wk = pstart;
+  for (let r = 1; r <= rounds; r++) { const len = roundType === 2 || (roundType === 1 && r === rounds) ? 2 : 1; roundSpans.push([wk, wk + len - 1]); wk += len; }
+  const lastWeek = wk - 1;
+  const weeks = [];
+  for (let w = 1; w <= lastWeek; w++) weeks.push(w);
   // Every draft this season (dynasty leagues can have a rookie draft and a supplemental draft).
   const mapPick = p => ({ round: p.round, pick_no: p.pick_no, draft_slot: p.draft_slot, player_id: p.player_id, roster_id: p.roster_id, picked_by: p.picked_by,
     pos: p.metadata && p.metadata.position, yearsExp: p.metadata && p.metadata.years_exp != null ? Number(p.metadata.years_exp) : null });
@@ -173,6 +179,7 @@ async function loadSeason(league, state, isCurrent) {
     totalRosters: league.total_rosters,
     rosterPositions: league.roster_positions,
     playoffWeekStart: pstart,
+    roundSpans, lastWeek,
     playoffTeams: league.settings.playoff_teams || 6,
     playoffSeedType: league.settings.playoff_seed_type || 0,
     waiverType: league.settings.waiver_type,
