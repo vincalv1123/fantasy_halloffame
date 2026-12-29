@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612290700';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612290700';
-import { buildModel, optimalPoints } from './model.js?v=202612290700';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612290700';
+import { CONFIG } from './config.js?v=202612290725';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612290725';
+import { buildModel, optimalPoints } from './model.js?v=202612290725';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612290725';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -431,7 +431,7 @@ function allTimeParts() {
       <span class="sub">Runner-up ${s.runnerUp ? name(s.ownerOf[s.runnerUp]) : '—'} · Last ${s.lastPlace ? name(s.ownerOf[s.lastPlace]) : '—'}</span></span>
       ${TROPHY(GOLD)}</a>`), 5)}</div>`));
 
-    out.push(section(`<div class="head"><h2>Wall of Shame</h2><span class="note">Toilet bowl losers, every year</span></div>
+    out.push(section(`<div class="head"><h2>Wall of Shame</h2><span class="note">${LG.format === 'dynasty' ? 'Worst record, every year' : 'Toilet bowl losers, every year'}</span></div>
       <div class="rows">${capList(done.filter(s => s.lastPlace).map(s => { const st = s.st[s.lastPlace]; return `
       <a class="row r-trophy" href="${mlink(s.ownerOf[s.lastPlace])}"><span class="year">${s.season}</span>
       <span class="stack"><span class="name">${name(s.ownerOf[s.lastPlace])}</span><span class="sub">${s.toiletBowl ? 'Lost the toilet bowl · ' : ''}${wl(st.wins, st.losses, st.ties)} regular season</span></span>${DOWN}</a>`; }), 5)}</div>`));

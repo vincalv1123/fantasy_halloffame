@@ -1,7 +1,7 @@
 // Turns raw Sleeper data into every stat, award and score the site shows.
 // Pure functions only: nothing here touches the page or the network.
 
-import { CONFIG } from './config.js?v=202612290700';
+import { CONFIG } from './config.js?v=202612290725';
 
 const ELIGIBLE = {
   QB: ['QB'], RB: ['RB'], WR: ['WR'], TE: ['TE'], K: ['K'], DEF: ['DEF'],
@@ -248,8 +248,10 @@ function buildSeason(raw, players, isNewest, later, format, opts) {
   const toilet = (raw.losers || []).find(m => m.p === 1);
   // Dynasty: the Sacko is simply the worst regular-season record (no toilet bowl).
   S.toiletBowl = format !== 'dynasty' && !!(toilet && toilet.w);
-  S.lastPlace = raw.status === 'complete' && standings.length
-    ? (S.toiletBowl ? toilet.w : standings[standings.length - 1].rid) : null;
+  // Shown once it's settled: the toilet bowl when it's decided, the worst record once the final is in.
+  const seasonOver = raw.status === 'complete' || !!finalDone;
+  S.lastPlace = standings.length
+    ? (S.toiletBowl ? toilet.w : (seasonOver && (format === 'dynasty' || raw.status === 'complete') ? standings[standings.length - 1].rid : null)) : null;
 
   // Taxi-squad players can't be started, so they're left out of the best-possible lineup.
   // Sleeper only keeps the end-of-season taxi squad, so that list is used for every week.
