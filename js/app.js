@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612290745';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612290745';
-import { buildModel, optimalPoints } from './model.js?v=202612290745';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612290745';
+import { CONFIG } from './config.js?v=202612300930';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612300930';
+import { buildModel, optimalPoints } from './model.js?v=202612300930';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612300930';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -759,7 +759,7 @@ function liveGames(S, week, list) {
 const SEASON_TILE_AWARDS = ['waiver', 'trade', 'steal', 'scout', 'bust', 'fleeced', 'blunder', 'sacko'];
 function seasonAwards(S) {
   const aw = [];
-  const done = !S.isCurrent;
+  const done = !S.isCurrent || S.champion != null;
   if (S.champion) aw.push({ key: 'champion', k: 'Champion', rid: S.champion, v: wl(S.st[S.champion].wins, S.st[S.champion].losses, S.st[S.champion].ties), d: 'Won the title', cls: 'gold-t', good: true, major: true });
   if (S.runnerUp) aw.push({ key: 'runnerUp', k: 'Runner-up', rid: S.runnerUp, v: wl(S.st[S.runnerUp].wins, S.st[S.runnerUp].losses, S.st[S.runnerUp].ties), d: 'Lost the final', cls: '', good: true });
   const top = S.standings[0];
@@ -819,6 +819,117 @@ function seasonAwards(S) {
   return LG.format === 'dynasty' ? aw.filter(x => ['waiver', 'bust'].indexOf(x.key) < 0) : aw;
 }
 
+// ---------- Season recap image ----------
+// A 1080×1350 card (fits phones and Instagram) drawn straight onto a canvas, so it saves as a real PNG.
+function recapSection(S) {
+  return section(`<details class="calc recap-dd" data-recap="${S.season}"><summary><h2>Season recap</h2><span class="note">Save it as an image</span></summary>
+    <div class="calc-body"><div class="recap-wrap"><p class="note">Making the image…</p></div></div></details>`);
+}
+const plain = h => { const d = document.createElement('div'); d.innerHTML = String(h == null ? '' : h); return (d.textContent || '').replace(/\s+/g, ' ').trim(); };
+function recapData(S) {
+  const nmP = r => plain(name(S.ownerOf[r]));
+  const aw = seasonAwards(S); const by = k => aw.find(a => a.key === k);
+  const fin = S.games.find(g => g.playoff && g.placement === 1);
+  let finalLine = '';
+  if (fin && S.champion != null) { const cs = fin.a === S.champion ? fin.ap : fin.bp; const os = fin.a === S.champion ? fin.bp : fin.ap; finalLine = `Beat ${S.runnerUp != null ? nmP(S.runnerUp) : 'the field'} ${f2(cs)}–${f2(os)} in the final`; }
+  const st = S.st[S.champion];
+  const pfTop = S.standings.slice().sort((a, b) => b.pf - a.pf)[0];
+  const top = S.standings[0];
+  const last = S.lastPlace != null ? S.lastPlace : S.standings[S.standings.length - 1].rid;
+  const lastSt = S.st[last];
+  const pick = ['bestMgr', 'waiver', 'trade', LG.format === 'dynasty' ? 'scout' : 'steal', 'highScore', 'luckiest', 'unluckiest', 'fleeced', 'bust', 'worstMgr']
+    .map(by).filter(Boolean).slice(0, 8)
+    .map(a => ({ k: a.k, who: nmP(a.rid), v: plain(a.v), d: plain(a.d), bad: a.good === false }));
+  if (pick.length % 2) pick.pop(); // the grid is two across
+  return {
+    league: LG.name, season: S.season, champ: nmP(S.champion),
+    champSub: [finalLine, st ? wl(st.wins, st.losses, st.ties) + ' regular season · No. ' + st.rank + ' seed' : ''].filter(Boolean),
+    tiles: [
+      { k: 'Regular-season champ', who: plain(name(S.ownerOf[top.rid])), v: wl(top.wins, top.losses, top.ties) },
+      { k: 'Points leader', who: plain(name(S.ownerOf[pfTop.rid])), v: comma(pfTop.pf) + ' PF' },
+      { k: LG.format === 'dynasty' || !S.toiletBowl ? 'Sacko' : 'Sacko · lost the toilet bowl', who: nmP(last), v: lastSt ? wl(lastSt.wins, lastSt.losses, lastSt.ties) : '', bad: true }
+    ],
+    awards: pick,
+    standings: S.standings.map(x => ({ rank: x.rank, who: plain(name(S.ownerOf[x.rid])), rec: wl(x.wins, x.losses, x.ties), pf: comma(x.pf), champ: x.rid === S.champion, last: x.rid === last }))
+  };
+}
+function drawRecap(D) {
+  const W = 1080, H = 1350, P = 64;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const C = { bg: '#0C171A', panel: '#13252A', line: '#1F3237', fg: '#F1F4F3', fg2: '#C9D3D2', mu: '#8A9C9F', gold: '#E8B04B', goldBg: '#2A2414', down: '#F0907A', downBg: '#2E1F1C' };
+  const F = (w, px, mono) => `${w} ${px}px ${mono ? '"Geist Mono", ui-monospace, Menlo, monospace' : 'Geist, "Helvetica Neue", Arial, sans-serif'}`;
+  const rr = (x, y, w, h, r, fill, stroke) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = 2; c.stroke(); } };
+  const fit = (t, max) => { t = String(t); if (c.measureText(t).width <= max) return t; while (t.length > 1 && c.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; };
+  const txt = (t, x, y, font, color, max, align) => { c.font = font; c.fillStyle = color; c.textAlign = align || 'left'; c.fillText(max ? fit(t, max) : t, x, y); };
+  const cap = t => String(t).toUpperCase();
+  c.fillStyle = C.bg; c.fillRect(0, 0, W, H);
+  // Header
+  let y = P + 24;
+  c.font = F(600, 22); c.fillStyle = C.mu; c.textAlign = 'left';
+  if ('letterSpacing' in c) c.letterSpacing = '3px';
+  c.fillText(fit(cap(D.league + ' · ' + D.season + ' season recap'), W - 2 * P), P, y);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  // Champion block
+  y += 34;
+  rr(P, y, W - 2 * P, 236, 24, C.goldBg, C.gold);
+  // trophy
+  const tx = P + 44, ty = y + 50;
+  c.save(); c.translate(tx, ty); c.scale(3.2, 3.2); c.strokeStyle = C.gold; c.lineWidth = 1.8; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.stroke(new Path2D('M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4')); c.restore();
+  const cx = P + 160;
+  txt('CHAMPION', cx, y + 64, F(600, 22), C.gold);
+  txt(D.champ, cx, y + 130, F(700, 64), C.fg, W - P - cx - 36);
+  D.champSub.forEach((l, i) => txt(l, cx, y + 176 + i * 34, F(400, 24), C.fg2, W - P - cx - 36));
+  y += 236 + 28;
+  // Headline tiles
+  const tw = (W - 2 * P - 2 * 20) / 3;
+  D.tiles.forEach((t, i) => { const x = P + i * (tw + 20);
+    rr(x, y, tw, 132, 18, t.bad ? C.downBg : C.panel, C.line);
+    txt(cap(t.k), x + 22, y + 38, F(600, 16), t.bad ? C.down : C.mu, tw - 44);
+    txt(t.who, x + 22, y + 82, F(700, 30), C.fg, tw - 44);
+    txt(t.v, x + 22, y + 114, F(500, 21, true), C.fg2, tw - 44); });
+  y += 132 + 40;
+  // Awards
+  txt('AWARDS', P, y, F(600, 18), C.mu); y += 18;
+  const aw = (W - 2 * P - 20) / 2, ah = 104;
+  D.awards.forEach((a, i) => { const x = P + (i % 2) * (aw + 20); const yy = y + Math.floor(i / 2) * (ah + 14);
+    rr(x, yy, aw, ah, 16, C.panel, C.line);
+    txt(cap(a.k), x + 20, yy + 32, F(600, 15), a.bad ? C.down : C.gold, aw - 150);
+    txt(a.v, x + aw - 20, yy + 32, F(500, 20, true), a.bad ? C.down : C.fg2, 130, 'right');
+    txt(a.who, x + 20, yy + 64, F(700, 26), C.fg, aw - 40);
+    txt(a.d, x + 20, yy + 90, F(400, 17), C.mu, aw - 40); });
+  y += Math.ceil(D.awards.length / 2) * (ah + 14) + 26;
+  // Standings (two columns)
+  txt('REGULAR-SEASON STANDINGS', P, y, F(600, 18), C.mu); y += 14;
+  const n = D.standings.length; const per = Math.ceil(n / 2); const colW = (W - 2 * P - 40) / 2;
+  const rowH = Math.min(42, Math.floor((H - P - 40 - y) / Math.max(1, per)));
+  D.standings.forEach((r, i) => { const col = i < per ? 0 : 1; const x = P + col * (colW + 40); const yy = y + (i % per) * rowH + rowH * 0.78;
+    const color = r.champ ? C.gold : r.last ? C.down : C.fg;
+    txt(String(r.rank), x + 22, yy, F(500, 19, true), C.mu, 40, 'right');
+    txt((r.champ ? '★ ' : '') + r.who, x + 38, yy, F(r.champ ? 700 : 500, 21), color, colW - 220);
+    txt(r.rec, x + colW - 108, yy, F(500, 19, true), C.fg2, 100, 'right');
+    txt(r.pf, x + colW, yy, F(400, 19, true), C.mu, 100, 'right'); });
+  // Footer
+  txt('Hall of Fame · ' + location.host + location.pathname.replace(/index\.html$/, ''), W / 2, H - 34, F(400, 17), C.mu, W - 2 * P, 'center');
+  return cv;
+}
+async function buildRecap(box, S) {
+  const wrap = box.querySelector('.recap-wrap');
+  try { if (document.fonts && document.fonts.load) await Promise.all([document.fonts.load('700 40px Geist'), document.fonts.load('500 20px "Geist Mono"')]); } catch (e) { /* fall back fonts */ }
+  const cv = drawRecap(recapData(S));
+  const fname = (LG.name + ' ' + S.season + ' recap').replace(/[^A-Za-z0-9 _-]/g, '').replace(/\s+/g, '-') + '.png';
+  const url = cv.toDataURL('image/png');
+  wrap.innerHTML = `<img class="recap-img" src="${url}" alt="${esc(LG.name)} ${S.season} season recap: ${esc(plain(name(S.ownerOf[S.champion])))} won the title">
+    <div class="chips"><a class="btn" href="${url}" download="${fname}">Save image</a>${navigator.canShare ? '<button type="button" class="btn ghost" data-recap-share>Share</button>' : ''}</div>
+    <span class="note">On a phone you can also press and hold the image to save it.</span>`;
+  const sh = wrap.querySelector('[data-recap-share]');
+  if (sh) sh.addEventListener('click', () => cv.toBlob(b => { const f = new File([b], fname, { type: 'image/png' });
+    if (navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: LG.name + ' ' + S.season + ' recap' }).catch(() => {}); else sh.remove(); }, 'image/png'));
+}
+document.addEventListener('toggle', e => { const d = e.target; if (!(d instanceof HTMLElement) || !d.matches('details[data-recap]') || !d.open || d.dataset.built) return;
+  d.dataset.built = '1'; const S = seasonOf(d.dataset.recap); if (S) buildRecap(d, S); }, true);
+
 function viewSeason(S) {
   const out = [];
   const nm = r => name(S.ownerOf[r]);
@@ -851,6 +962,7 @@ function viewSeason(S) {
       <div class="chips">${S.champion ? `<a class="chip gold" href="${ml(S.champion)}" style="text-decoration:none">${TROPHY(GOLD, 13)} Champion · ${nm(S.champion)}</a>` : ''}
       ${S.runnerUp ? `<span class="chip">Runner-up · ${nm(S.runnerUp)}</span>` : ''}${S.lastPlace ? `<span class="chip">Last · ${nm(S.lastPlace)}</span>` : ''}</div>`, 'hero'));
   }
+  if (S.champion) out.push(recapSection(S));
 
   const stRows = S.standings.map(x => ({ name: nm(x.rid), href: ml(x.rid), wl: wl(x.wins, x.losses, x.ties),
     v: { wins: S.standings.length - x.rank, pf: x.pf, pa: x.pa, maxPf: x.maxPf, ap: x.allPlayPct, tie: x.pf } }));
