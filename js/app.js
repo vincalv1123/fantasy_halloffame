@@ -2,12 +2,12 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202701012050';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701012050';
-import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701012050';
-import { winChances } from './livesim.js?v=202701012050';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701012050';
-import { helperHtml, bindHelper } from './helper.js?v=202701012050';
+import { CONFIG } from './config.js?v=202701012120';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701012120';
+import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701012120';
+import { winChances } from './livesim.js?v=202701012120';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701012120';
+import { helperHtml, bindHelper } from './helper.js?v=202701012120';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -1641,14 +1641,16 @@ function viewPlayoffs() {
       const x = row(S.ownerOf[r]); x.games++; x.pts += mine; if (mine > theirs) x.w++; else if (mine < theirs) x.l++;
     }));
   });
-  Object.values(P).forEach(x => { const c = M.career[x.id]; x.regPpg = c ? c.ppg : 0; });
+  // Years in the league, over the same seasons the table counts.
+  Object.values(P).forEach(x => { const c = M.career[x.id]; x.regPpg = c ? c.ppg : 0; x.yrs = pl.filter(S => S.rids.some(r => S.ownerOf[r] === x.id)).length; });
   const rows = Object.values(P).map(x => ({ name: nowDot(x.id) + name(x.id), href: mlink(x.id), wl: wl(x.w, x.l),
     tag: x.titles ? ` <span class="note gold-t">${'★'.repeat(Math.min(x.titles, 5))}</span>` : '',
-    v: { apps: x.apps, byes: x.byes, wins: x.games ? x.w / x.games + x.w / 1000 : 0, titles: x.titles, finals: x.finals,
+    v: { yrs: x.yrs, apps: x.apps, byes: x.byes, wins: x.games ? x.w / x.games + x.w / 1000 : 0, titles: x.titles, finals: x.finals,
       ppg: x.games ? x.pts / x.games : 0, clutch: x.games && x.regPpg ? (x.pts / x.games / x.regPpg - 1) * 100 : 0, tie: x.apps } }));
   const cols = [
     { key: 'pos', label: '#', cell: (r, i) => `<td class="rk">${i + 1}</td>` },
     { key: 'name', label: 'Team', left: true, cell: r => `<td class="t"><a href="${r.href}" style="text-decoration:none">${r.name}</a>${r.tag}</td>` },
+    { key: 'yrs', label: 'Years', sortable: true, cell: r => cellNum(String(r.v.yrs), '#C9D3D2') },
     { key: 'apps', label: 'Apps', sortable: true, cell: r => cellNum(String(r.v.apps)) },
     { key: 'byes', label: 'Byes', sortable: true, cell: r => cellNum(String(r.v.byes), '#C9D3D2') },
     { key: 'wins', label: 'W–L', sortable: true, cell: r => cellNum(r.wl) },
@@ -1659,7 +1661,7 @@ function viewPlayoffs() {
   ];
   out.push(section(`<div class="head"><h2>Playoff standings</h2><span class="note">${live ? 'Includes ' + live.season + ' so far' : 'Every season'} · tap a column to sort</span></div>
     ${rows.length ? sortTable(cols, rows, { key: 'titles' }) : '<p class="lead">No finished playoffs yet.</p>'}
-    <span class="note">${NOW_NOTE}Apps = playoff appearances. Byes = first-round byes. W–L and PPG count championship-bracket games only (no 3rd-place or consolation games). Clutch = playoff PPG vs. regular-season PPG.</span>`));
+    <span class="note">${NOW_NOTE}Years = seasons in the league${live ? ' (counting ' + live.season + ')' : ''}. Apps = playoff appearances. Byes = first-round byes. W–L and PPG count championship-bracket games only (no 3rd-place or consolation games). Clutch = playoff PPG vs. regular-season PPG.</span>`));
 
   // Playoff records.
   const all = [];
