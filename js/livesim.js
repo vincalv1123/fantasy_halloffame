@@ -1,10 +1,11 @@
 // Win chances for this week's matchups, player by player.
 // Each starter still to play gets a random score around his own numbers: recent form (last 4 healthy games played)
 // blended with his season average, scaled by how many fantasy points his opponent's defense allows to his position
-// (shrunk halfway toward average), then blended 50/50 with Sleeper's projection for the week. Questionable players
+// (shrunk halfway toward average), then blended with Sleeper's projection for the week (his own games count for
+// less early in the season: about 8% after one game, up to 50/50 after six). Questionable players
 // can sit; teammates rise and fall together. In the playoffs it runs live: finished players are locked in and
 // players in progress only have their remaining share of the game simulated (game clock from ESPN's scoreboard).
-import { cacheGet, cacheSet } from './data.js?v=202701011700';
+import { cacheGet, cacheSet } from './data.js?v=202701011745';
 
 const API = 'https://api.sleeper.app/v1';
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
@@ -90,7 +91,9 @@ export async function winChances(S, M, week, live, opts = {}) {
     const g = sched && team ? sched[team] : null;
     const base = xs.length ? 0.6 * mean(xs.slice(-4)) + 0.4 * mean(xs) : (pr || 8);
     const f = POS.includes(pos) ? factor(g && g.opp, pos) : 1;
-    const m = pr > 0 ? 0.5 * base * f + 0.5 * pr : base * f;
+    // Trust his own games more as they pile up: 1 game ≈ 8%, reaching half-and-half with the projection at 6 games.
+    const hw = 0.5 * Math.min(1, xs.length / 6);
+    const m = pr > 0 ? hw * base * f + (1 - hw) * pr : base * f;
     const sd = Math.max(xs.length > 2 ? sdev(xs) : 0.45 * m, 0.35 * m, 4);
     const pout = opts.asOf ? 0 : { Questionable: 0.06, Doubtful: 0.7, Out: 1, IR: 1, Sus: 1, PUP: 1 }[M.playerInj(pid)] || 0;
     return (memo[pid] = { m, sd, pout, team: team || pid, left: g ? g.left : null, state: g ? g.state : null });
