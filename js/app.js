@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202701010200';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701010200';
-import { buildModel, optimalPoints } from './model.js?v=202701010200';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701010200';
+import { CONFIG } from './config.js?v=202701010210';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701010210';
+import { buildModel, optimalPoints } from './model.js?v=202701010210';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701010210';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -1222,10 +1222,14 @@ function managerCareerAwards(id, list) {
 
 // ---------- Current dynasty roster (manager profiles) ----------
 const POS_RANK = { QB: 0, RB: 1, WR: 2, TE: 3, K: 4, DEF: 5 };
-function starterPoints(S, rid) {
+// Career numbers for one manager's players, counting only starts on that manager's teams (every season):
+// starter points, and value over replacement (each start's points minus a replacement-level starter's week at his position).
+function careerOnRoster(id) {
   const t = {};
-  for (let w = 1; w <= Math.min(S.scoredThrough, S.lastWeek); w++) { const m = S.byWeek[w] && S.byWeek[w][rid]; if (!m) continue;
-    (m.starters || []).forEach(p => { if (p && p !== '0') t[p] = (t[p] || 0) + ((m.players_points || {})[p] || 0); }); }
+  M.seasons.forEach(S => { const rid = S.rids.find(r => S.ownerOf[r] === id); if (rid == null || !S.replPpg) return;
+    for (let w = 1; w <= Math.min(S.scoredThrough, S.lastWeek); w++) { const m = S.byWeek[w] && S.byWeek[w][rid]; if (!m) continue;
+      (m.starters || []).forEach(p => { if (!p || p === '0') return; const pts = (m.players_points || {})[p] || 0;
+        const x = t[p] = t[p] || { pts: 0, vor: 0, starts: 0 }; x.pts += pts; x.vor += pts - S.replPpg(S.posOf(p)); x.starts++; }); } });
   return t;
 }
 function currentRosterSection(id) {
@@ -1233,16 +1237,18 @@ function currentRosterSection(id) {
   const S = M.seasons[0]; if (!S || !S.rosterPlayers) return '';
   const rid = S.rids.find(r => S.ownerOf[r] === id); if (rid == null) return '';
   const players = (S.rosterPlayers[rid] || []).filter(p => p && p !== '0'); if (!players.length) return '';
-  const pts = starterPoints(S, rid);
+  const car = careerOnRoster(id);
   const taxi = (S.taxi && S.taxi[rid]) || new Set(); const ir = (S.reserve && S.reserve[rid]) || new Set();
   const groups = {};
   players.forEach(p => { const pos = M.playerPos(p) || '—'; (groups[pos] = groups[pos] || []).push(p); });
   const order = Object.keys(groups).sort((a, b) => (POS_RANK[a] ?? 9) - (POS_RANK[b] ?? 9) || a.localeCompare(b));
-  return section(`<div class="head"><h2>Current roster</h2><span class="note">${players.length} players · ${S.season} starter points</span></div>
-    <div class="rgroups">${order.map(pos => `<div class="rgroup"><span class="note rpos">${esc(pos)}</span>${groups[pos].sort((a, b) => (pts[b] || 0) - (pts[a] || 0)).map(p =>
-      `<div class="rline"><span>${player(p)}${taxi.has(p) ? ' <span class="tag">Taxi</span>' : ''}${ir.has(p) ? ' <span class="tag down">IR</span>' : ''}</span><span class="num note">${pts[p] ? f1(pts[p]) : '—'}</span></div>`).join('')}</div>`).join('')}</div>
-    <span class="note">Live from Sleeper. Points are what each player scored in this team's starting lineup this season.</span>`);
+  const v = p => (car[p] ? car[p].vor : -Infinity);
+  return section(`<div class="head"><h2>Current roster</h2><span class="note">${players.length} players · career on this team</span></div>
+    <div class="rgroups">${order.map(pos => `<div class="rgroup"><div class="rline rhead"><span>${esc(pos)}</span><span class="rnums"><span>VOR</span><span>Pts</span></span></div>${groups[pos].sort((a, b) => v(b) - v(a)).map(p => { const c = car[p];
+      return `<div class="rline"><span class="rname">${player(p)}${taxi.has(p) ? ' <span class="tag">Taxi</span>' : ''}${ir.has(p) ? ' <span class="tag down">IR</span>' : ''}</span><span class="rnums">${c ? `<span class="num ${c.vor >= 0 ? 'up' : 'down'}">${signed(c.vor)}</span><span class="num note">${f1(c.pts)}</span>` : '<span class="num note">—</span><span class="num note">—</span>'}</span></div>`; }).join('')}</div>`).join('')}</div>
+    <span class="note">Live from Sleeper. Both numbers count only his starts for this manager, across every season. VOR = value over replacement: each start's points minus what a replacement-level starter at his position scores in a week. Pts = career starter points. — = hasn't started for this team yet.</span>`);
 }
+
 function viewManager(id, seasonSel) {
   const c = M.career[id];
   if (!c) return section(`<h1>Manager not found.</h1><a class="btn" href="${PX}all">Back to All-Time</a>`, 'hero');

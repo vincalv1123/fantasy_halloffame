@@ -534,3 +534,7 @@ select.older-sel option { background: var(--bg); color: var(--fg); }
 .rpos { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 .rline { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .rline .tag { font-size: 10px; padding: 2px 6px; margin-left: 4px; }
+.rhead { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 0 0 4px; }
+.rnums { display: inline-flex; gap: 10px; flex: none; }
+.rnums > span { min-width: 46px; text-align: right; }
+.rname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
