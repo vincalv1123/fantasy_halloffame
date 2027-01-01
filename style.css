@@ -25,7 +25,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; -webkit-text-size-adjust: 100%; }
-body { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { padding-bottom: env(safe-area-inset-bottom, 0px); }
+html { scroll-padding-top: calc(var(--hdr, 0px) + 8px); }
 a { color: inherit; }
 a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
 .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
@@ -33,7 +34,8 @@ a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid
 .wrap { max-width: 720px; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
 
 /* Header and season pills */
-.top { border-bottom: 1px solid var(--line); }
+/* The top bar stays pinned while the page scrolls; it also covers the notch / status bar area. */
+.top { border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; background: var(--bg); padding-top: env(safe-area-inset-top, 0px); }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 18px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; letter-spacing: -0.01em; text-decoration: none; }
 .brand svg { flex: none; }
@@ -254,7 +256,7 @@ svg text { font-family: var(--mono); }
 @media (min-width: 1024px) {
   .top .wrap { max-width: 1240px; }
   .layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); max-width: 1240px; margin: 0 auto; }
-  .side { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; margin: 0; max-width: none;
+  .side { position: sticky; top: var(--hdr, 0px); align-self: start; max-height: calc(100vh - var(--hdr, 0px)); overflow-y: auto; margin: 0; max-width: none;
     padding-block: 20px 32px; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: 16px; border-right: 1px solid var(--line); }
   .side .tabs { flex-direction: column; overflow: visible; padding-block: 18px 0; gap: 2px; }
   .side .pill { border: 0; border-radius: 10px; padding: 10px 12px; font-size: 14px; color: var(--fg-2); }

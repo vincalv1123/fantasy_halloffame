@@ -2,12 +2,12 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202701011900';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701011900';
-import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701011900';
-import { winChances } from './livesim.js?v=202701011900';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701011900';
-import { helperHtml, bindHelper } from './helper.js?v=202701011900';
+import { CONFIG } from './config.js?v=202701011940';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701011940';
+import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701011940';
+import { winChances } from './livesim.js?v=202701011940';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701011940';
+import { helperHtml, bindHelper } from './helper.js?v=202701011940';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
