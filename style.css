@@ -566,3 +566,9 @@ select.older-sel option { background: var(--bg); color: var(--fg); }
 .hdr-back[hidden] { display: none; }
 .hdr-back:active { background: #1B2A2E; }
 .hdr-back:focus-visible { outline: 2px solid #E8B04B; }
+/* Pop-ups stay inside the safe area (clear of the status bar's blur in the home-screen app),
+   and the title row with ✕ stays pinned while a long pop-up scrolls. */
+.modal[open] { inset-block-start: env(safe-area-inset-top, 0px); inset-block-end: env(safe-area-inset-bottom, 0px); max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+.modal .modal-card { max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+.modal-card > .line2:first-child { position: sticky; top: -18px; z-index: 3; background: var(--bg); margin: -18px -18px 0; padding: 18px 18px 10px; border-radius: 18px 18px 0 0; }
+.modal-card > .line2:first-child .close { flex: none; }
