@@ -545,3 +545,17 @@ select.older-sel option { background: var(--bg); color: var(--fg); }
 .wp-bar i { display: block; height: 100%; background: var(--up); border-radius: 4px 0 0 4px; }
 .spark { display: flex; align-items: flex-end; gap: 3px; height: 64px; margin: 10px 0 4px; }
 .spark span { flex: 1; min-width: 4px; max-width: 18px; background: #3B5A61; border-radius: 3px 3px 0 0; }
+/* Search helper */
+.sh-filter { width: 100%; box-sizing: border-box; background: #0E1A1D; border: 1px solid #2A3B3F; color: #F1F4F3; border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px; }
+.sh-row { border-bottom: 1px solid #1E2C30; }
+.sh-line { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 2px; box-sizing: border-box; }
+.sh-line:hover .sh-q, .sh-row.on .sh-q { color: #fff; }
+.sh-line:focus-visible { outline: 2px solid #E8B04B; outline-offset: 2px; border-radius: 6px; }
+.sh-q { font-size: 14px; color: #D7DEDD; line-height: 1.7; }
+.sh-hint { font-size: 12px; color: #8A9C9F; }
+.sh-slot { display: inline-block; padding: 0 7px; margin: 0 1px; border-radius: 6px; background: #1F3A40; color: #BFE3E8; font-size: 12.5px; line-height: 20px; }
+.sh-slot.opt { background: transparent; border: 1px dashed #3B5A61; color: #8A9C9F; }
+.sh-choice { color: #E8B04B; }
+.sh-form { padding: 4px 0 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sh-fill { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; color: #D7DEDD; }
+.sh-fill select, .sh-fill input { background: #0E1A1D; border: 1px solid #3B5A61; color: #F1F4F3; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 14px; max-width: 100%; }
