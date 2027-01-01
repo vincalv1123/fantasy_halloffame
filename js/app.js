@@ -2,11 +2,11 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202701011330';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701011330';
-import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701011330';
-import { winChances } from './livesim.js?v=202701011330';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701011330';
+import { CONFIG } from './config.js?v=202701011400';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701011400';
+import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701011400';
+import { winChances } from './livesim.js?v=202701011400';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701011400';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -2740,6 +2740,14 @@ function runQuery(q) {
     const S = M.seasons.find(s => s.isCurrent);
     const wk = S && S.currentWeek && S.currentWeek <= S.lastWeek && S.currentWeek > S.scoredThrough ? S.currentWeek : null;
     if (wk) runWinChances(S, wk).then(() => { const el = document.getElementById('results'); if (el && lastQuery === q && S.liveWP) el.innerHTML = runQuery(q); });
+  }
+  const past = html && html.match(/data-past-pending="(\d+):(\d+)"/);
+  if (past) {
+    const S = M.seasons.find(s => s.season === past[1]); const wk = Number(past[2]);
+    if (S) winChances(S, M, wk, false, { asOf: true, scoring: (M.seasons.find(s => s.scoring) || {}).scoring })
+      .catch(() => null)
+      .then(r => { S.pastWP = S.pastWP || {}; S.pastWP[wk] = r && Object.keys(r.byRid).length ? r : { byRid: {}, pairs: {}, none: true };
+        const el = document.getElementById('results'); if (el && lastQuery === q) el.innerHTML = runQuery(q); });
   }
   if (html) return html;
   return `<div class="answer"><h2 class="ans-title">I couldn't tell what to look up.</h2>${HELP}</div>`;

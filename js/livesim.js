@@ -4,7 +4,7 @@
 // (shrunk halfway toward average), then blended 50/50 with Sleeper's projection for the week. Questionable players
 // can sit; teammates rise and fall together. In the playoffs it runs live: finished players are locked in and
 // players in progress only have their remaining share of the game simulated (game clock from ESPN's scoreboard).
-import { cacheGet, cacheSet } from './data.js?v=202701011330';
+import { cacheGet, cacheSet } from './data.js?v=202701011400';
 
 const API = 'https://api.sleeper.app/v1';
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
@@ -62,8 +62,9 @@ async function schedule(season, w) {
 }
 
 // live = true: lock in what's been scored and simulate only what's left. false: a pregame chance for the week.
-export async function winChances(S, M, week, live) {
-  const scoring = S.scoring;
+// opts.asOf: a past week (no injury chances: the lineup shows who played). opts.scoring: fallback scoring settings.
+export async function winChances(S, M, week, live, opts = {}) {
+  const scoring = S.scoring || opts.scoring;
   if (!scoring) return null;
   const pts = s => { let t = 0; for (const k in scoring) { const v = s[k]; if (v) t += scoring[k] * v; } return t; };
   const weeks = []; for (let w = 1; w < week; w++) weeks.push(w);
@@ -91,7 +92,7 @@ export async function winChances(S, M, week, live) {
     const f = POS.includes(pos) ? factor(g && g.opp, pos) : 1;
     const m = pr > 0 ? 0.5 * base * f + 0.5 * pr : base * f;
     const sd = Math.max(xs.length > 2 ? sdev(xs) : 0.45 * m, 0.35 * m, 4);
-    const pout = { Questionable: 0.06, Doubtful: 0.7, Out: 1, IR: 1, Sus: 1, PUP: 1 }[M.playerInj(pid)] || 0;
+    const pout = opts.asOf ? 0 : { Questionable: 0.06, Doubtful: 0.7, Out: 1, IR: 1, Sus: 1, PUP: 1 }[M.playerInj(pid)] || 0;
     return (memo[pid] = { m, sd, pout, team: team || pid, left: g ? g.left : null, state: g ? g.state : null });
   };
 

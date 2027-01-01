@@ -2,7 +2,8 @@
 // season, week and player it is about, and answers from the league data.
 // Rule-based, so it understands the question shapes listed in EXAMPLES and HELP.
 
-import { parseRank, rankAnswer } from './rank.js?v=202701011330';
+import { parseRank, rankAnswer } from './rank.js?v=202701011400';
+import { oddsAsOf } from './model.js?v=202701011400';
 
 export const EXAMPLES = [
   'Best season ever by manager score',
@@ -161,9 +162,10 @@ const erf = x => { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0
   return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x)); };
 const phi = z => 0.5 * (1 + erf(z / Math.SQRT2));
 // Team-level scoring (season average and swing), the same shape the title-odds sim uses.
-function teamParams(S) {
+function teamParams(S, upTo) {
+  const last = upTo != null ? upTo : S.scoredThrough;
   const all = []; const by = {};
-  S.rids.forEach(r => { by[r] = S.regWeeks.filter(w => w <= S.scoredThrough && S.byWeek[w] && S.byWeek[w][r]).map(w => S.byWeek[w][r].points); all.push(...by[r]); });
+  S.rids.forEach(r => { by[r] = S.regWeeks.filter(w => w <= last && S.byWeek[w] && S.byWeek[w][r]).map(w => S.byWeek[w][r].points); all.push(...by[r]); });
   const mean = xs => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
   const sd = xs => { const m = mean(xs); return Math.sqrt(mean(xs.map(x => (x - m) * (x - m)))); };
   const lm = mean(all) || 110; const ls = sd(all) || 25; const out = {};
@@ -172,9 +174,18 @@ function teamParams(S) {
 }
 const beatChance = (T, a, b) => phi((T[a].m - T[b].m) / Math.sqrt(T[a].s * T[a].s + T[b].s * T[b].s));
 function oddsAnswer(M, P, name, link) {
-  const S = M.seasons.find(s => s.isCurrent) || M.seasons[0];
   const { kind, x } = oddsKind(P.text);
-  const id = P.managers[0]; const rid = id != null ? ridOf(S, id) : null;
+  const id = P.managers[0];
+  // A past week (or a past season): the odds as they stood before that week's games.
+  const T0 = P.season ? M.seasons.find(s => s.season === P.season) : (M.seasons.find(s => s.isCurrent) || M.seasons[0]);
+  if (P.season && !T0) return card(`No ${P.season} season in this league.`);
+  if (P.week && T0 && P.week <= (T0.lastWeek || 17) && (P.week <= T0.scoredThrough || !T0.isCurrent)) {
+    const r0 = id != null ? ridOf(T0, id) : null;
+    if (id != null && r0 == null) return card(`${name(id)} wasn't in the league in ${T0.season}.`);
+    return pastOdds(M, P, T0, P.week, kind, x, id, r0, name, link);
+  }
+  const S = M.seasons.find(s => s.isCurrent) || M.seasons[0];
+  const rid = id != null ? ridOf(S, id) : null;
   if (id != null && rid == null) return card(`${name(id)} isn't in the league this season.`);
   const weekly = ['score', 'record', 'topWeek', 'win'].indexOf(kind) >= 0;
   const live = S.isCurrent && S.currentWeek && S.currentWeek <= S.lastWeek && S.currentWeek > S.scoredThrough ? S.currentWeek : null;
@@ -255,6 +266,95 @@ function oddsAnswer(M, P, name, link) {
   if (id != null) return card(`${link(id)} has a ${pctOf(v(rid))} chance of ${label}.`, how);
   const order = S.rids.slice().sort((a, b) => v(b) - v(a)).slice(0, 6);
   return card(`Most likely: ${ownerLink(order[0])} at ${pctOf(v(order[0]))} for ${label}.`,
+    `<div class="rows">${order.map(r => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto;padding:10px 0"><span>${ownerLink(r)}</span><span class="num">${pctOf(v(r))}</span></div>`).join('')}</div>` + how);
+}
+
+// Past weeks ("what were vpcalv's odds of winning the title in week 1"): the odds as they stood before that week's
+// games, from that week's pregame player-level sim (the lineups actually started) and earlier results only.
+function pastOdds(M, P, S, week, kind, x, id, rid, name, link) {
+  const PW = S.pastWP && S.pastWP[week];
+  if (!PW) return card('Running the simulation…', `<p class="note" data-past-pending="${S.season}:${week}" style="margin:0">Rebuilding ${S.season} Week ${week} as it looked before kickoff. This takes a few seconds.</p>`);
+  const when = `${S.season} Week ${week}`;
+  const ownerLink = r => link(S.ownerOf[r]);
+  const simNote = note(PW.none ? `Before ${when}: each team's scoring up to then (player stats weren't available for this season).`
+    : `Pregame player-level sim of ${when}: the lineups actually started, each player's stats from earlier weeks, the matchups and Sleeper's projections for that week.`);
+  const game = r => S.games.find(g => g.week === week && (g.a === r || g.b === r));
+  const result = r => { const g = game(r); if (!g) return ''; const me = g.a === r ? g.ap : g.bp; const th = g.a === r ? g.bp : g.ap;
+    return ` He ${me > th ? 'won' : me < th ? 'lost' : 'tied'} ${f2(me)}–${f2(th)}${g.playoff ? ' in the playoffs' : ''}.`; };
+  const T = teamParams(S, week - 1);
+  if (id == null && ['title', 'final', 'second', 'third', 'playoffs', 'bye', 'first', 'last', 'topWeek'].indexOf(kind) < 0) return card('Name a team to get its odds.');
+
+  if (kind === 'win' || kind === 'score' || kind === 'record' || kind === 'topWeek') {
+    const mine = id != null ? PW.byRid[rid] : null;
+    if (kind === 'win') {
+      const opp2 = P.managers[1] != null ? ridOf(S, P.managers[1]) : null;
+      const g = game(rid); const opp = g ? (g.a === rid ? g.b : g.a) : null;
+      if (opp2 != null && opp2 !== opp) return card(`${link(id)} and ${link(P.managers[1])} didn't play in ${when}.`, note(`One-game estimate from their scoring before that week: ${pctOf(beatChance(T, rid, opp2))} for ${name(id)}.`));
+      if (opp == null) return card(`${link(id)} didn't have a game in ${when}.`);
+      const p = mine && mine.opp === opp ? mine.win : beatChance(T, rid, opp);
+      return card(`Before ${when}, ${link(id)} had a ${pctOf(p)} chance to beat ${ownerLink(opp)}.`, note(result(rid).trim()) + simNote);
+    }
+    if (PW.none || (id != null && !mine)) return card(`No player-level sim for ${name(id)} in ${when}.`, note('That week has no lineup data to simulate.'));
+    if (kind === 'score') {
+      const s = mine.samples; let n = 0; for (let i = 0; i < s.length; i++) if (s[i] >= x) n++;
+      const m = S.byWeek[week] && S.byWeek[week][rid];
+      return card(`Before ${when}, ${link(id)} had a ${pctOf(n / s.length)} chance of scoring ${x} or more.`, note(`Projected ${f2(mine.proj)}; he scored ${f2(m ? m.points : 0)}.`) + simNote);
+    }
+    if (kind === 'record') {
+      let best = null;
+      M.seasons.forEach(T2 => T2.games.forEach(g => { if (T2.season > S.season || (T2.season === S.season && g.week >= week)) return;
+        [[g.a, g.ap], [g.b, g.bp]].forEach(([r, p]) => { if (!best || p > best.p) best = { p, who: M.nameOf(T2.ownerOf[r]), season: T2.season, w: g.week }; }); }));
+      if (!best) return card(`There was no record yet before ${when}.`);
+      const s = mine.samples; let n = 0; for (let i = 0; i < s.length; i++) if (s[i] > best.p) n++;
+      const m = S.byWeek[week] && S.byWeek[week][rid];
+      return card(`Before ${when}, ${link(id)} had a ${pctOf(n / s.length)} chance of breaking the single-game record.`,
+        note(`The record then was ${f2(best.p)} by ${esc(best.who)} (${best.season}, Week ${best.w}). He scored ${f2(m ? m.points : 0)}.`) + simNote);
+    }
+    const rids = Object.keys(PW.byRid).map(Number); const cnt = {}; rids.forEach(r => { cnt[r] = 0; });
+    const N = PW.byRid[rids[0]].samples.length;
+    for (let i = 0; i < N; i++) { let top = null; let tv = -1e9; rids.forEach(r => { const v = PW.byRid[r].samples[i]; if (v > tv) { tv = v; top = r; } }); cnt[top]++; }
+    const actual = rids.slice().sort((a, b) => ((S.byWeek[week][b] || {}).points || 0) - ((S.byWeek[week][a] || {}).points || 0))[0];
+    const act = note(`${esc(M.nameOf(S.ownerOf[actual]))} had the top score, ${f2(S.byWeek[week][actual].points)}.`);
+    if (id != null) return card(`Before ${when}, ${link(id)} had a ${pctOf(cnt[rid] / N)} chance of the week's top score.`, act + simNote);
+    const order = rids.sort((a, b) => cnt[b] - cnt[a]).slice(0, 5);
+    return card(`Before ${when}, the favorite for the top score was ${ownerLink(order[0])} (${pctOf(cnt[order[0]] / N)}).`,
+      `<div class="rows">${order.map(r => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto;padding:10px 0"><span>${ownerLink(r)}</span><span class="num">${pctOf(cnt[r] / N)}</span></div>`).join('')}</div>` + act + simNote);
+  }
+
+  if (kind === 'undefeated' || kind === 'winless') {
+    const lastReg = S.playoffWeekStart - 1;
+    if (week > lastReg) return card(`${when} was after the regular season.`);
+    let w0 = 0, l0 = 0, t0 = 0;
+    S.games.filter(g => !g.playoff && g.week < week && (g.a === rid || g.b === rid)).forEach(g => { const me = g.a === rid ? g.ap : g.bp; const th = g.a === rid ? g.bp : g.ap; if (me > th) w0++; else if (me < th) l0++; else t0++; });
+    const bad = kind === 'undefeated' ? l0 + t0 : w0 + t0;
+    if (bad) return card(`${link(id)} couldn't go ${kind} anymore by ${when}: he was already ${wl(w0, l0, t0)}.`);
+    let p = 1;
+    for (let wk = week; wk <= lastReg; wk++) {
+      const g = game.call(null, rid) && wk === week ? game(rid) : S.games.find(x => x.week === wk && !x.playoff && (x.a === rid || x.b === rid));
+      if (!g) continue; const opp = g.a === rid ? g.b : g.a;
+      let q = wk === week && PW.byRid[rid] && PW.byRid[rid].opp === opp ? PW.byRid[rid].win : beatChance(T, rid, opp);
+      if (kind === 'winless') q = 1 - q; p *= q;
+    }
+    const st = S.st[rid];
+    const fin = S.scoredThrough >= lastReg ? ` He finished the regular season ${wl(st.wins, st.losses, st.ties)}.` : '';
+    return card(`Before ${when}, ${link(id)} (${wl(w0, l0, t0)}) had a ${pctOf(p)} chance of finishing the regular season ${kind}.`,
+      note(`That week's pregame chance times each later game's chance from scoring up to then.${fin}`) + simNote);
+  }
+
+  // Season odds as of that week
+  S.pastOdds = S.pastOdds || {};
+  const O = S.pastOdds[week] || (S.pastOdds[week] = oddsAsOf(S, week, PW.pairs));
+  if (!O) return card('No season odds for that week.');
+  const label = { title: 'winning the title', final: 'reaching the final', second: 'finishing 2nd', third: 'finishing 3rd', playoffs: 'making the playoffs', bye: 'getting a first-round bye', first: 'finishing as the No. 1 seed', last: 'finishing last in the standings' }[kind];
+  const v = r => (O.byRid[r] && O.byRid[r][kind] != null ? O.byRid[r][kind] : 0);
+  const what = r => { const st = S.st[r];
+    if (kind === 'title' || kind === 'final' || kind === 'second') return S.champion == null ? '' : S.champion === r ? 'He won the title.' : S.runnerUp === r ? 'He finished 2nd.' : '';
+    if (kind === 'playoffs' || kind === 'bye' || kind === 'first' || kind === 'last') return S.scoredThrough >= S.playoffWeekStart - 1 ? `He finished ${ordinal(st.rank)} in the standings (${wl(st.wins, st.losses, st.ties)}).` : '';
+    return ''; };
+  const how = note(`The season played out thousands of times from the standings before ${when}: that week's games from the pregame player-level sim, later weeks from each team's scoring up to then.`);
+  if (id != null) return card(`Before ${when}, ${link(id)} had a ${pctOf(v(rid))} chance of ${label}.`, note(what(rid)) + how);
+  const order = S.rids.slice().sort((a, b) => v(b) - v(a)).slice(0, 6);
+  return card(`Before ${when}, the favorite for ${label} was ${ownerLink(order[0])} at ${pctOf(v(order[0]))}.`,
     `<div class="rows">${order.map(r => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto;padding:10px 0"><span>${ownerLink(r)}</span><span class="num">${pctOf(v(r))}</span></div>`).join('')}</div>` + how);
 }
 
@@ -478,7 +578,7 @@ export const HELP = `<p class="lead">Name a manager, a player, a season and a we
 <li><b>Two managers:</b> head-to-head record and every game</li>
 <li><b>A player:</b> his name alone for every team he played for (and a link to his player page), or points for a manager</li>
 <li><b>Players, all time:</b> best <i>players ever</i> by points, points per game or value (e.g. “best RB ever”, “most points by a WR all time”)</li>
-<li><b>Odds:</b> name a team for its chances of scoring a number this week, winning or beating another team, breaking the single-week record, the week's top score, the title, the final, 2nd or 3rd, the playoffs, a bye, the No. 1 seed, last place, or going undefeated or winless (e.g. “vpcalv's odds of scoring 200 this week”)</li>
+<li><b>Odds:</b> name a team for its chances of scoring a number this week, winning or beating another team, breaking the single-week record, the week's top score, the title, the final, 2nd or 3rd, the playoffs, a bye, the No. 1 seed, last place, or going undefeated or winless (e.g. “vpcalv's odds of scoring 200 this week”). Add a week, or a week and a year, for the odds before that week's games (e.g. “vpcalv's odds of winning the title in week 1”)</li>
 <li><b>A week or season:</b> highest or lowest score, every matchup</li>
 <li><b>Rankings, all-time or for one year:</b> best/worst <i>seasons</i> by Manager Score, wins, points or luck; <i>managers</i> by titles, clutch or start/sit; <i>draft picks</i> by round, position, points per game or value; <i>trades</i>; <i>pickups</i>; <i>player games</i> and <i>player seasons</i>; <i>scores</i> in a win or loss; <i>blowouts</i> and <i>closest games</i></li>
 </ul>`;

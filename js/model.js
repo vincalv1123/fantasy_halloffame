@@ -1,7 +1,7 @@
 // Turns raw Sleeper data into every stat, award and score the site shows.
 // Pure functions only: nothing here touches the page or the network.
 
-import { CONFIG } from './config.js?v=202701011330';
+import { CONFIG } from './config.js?v=202701011400';
 
 const ELIGIBLE = {
   QB: ['QB'], RB: ['RB'], WR: ['WR'], TE: ['TE'], K: ['K'], DEF: ['DEF'],
@@ -53,6 +53,29 @@ function scale(values) {
 }
 
 // Best possible lineup from the players a team had that week.
+// Odds as they stood before a past week's games: standings and scoring from earlier weeks only, bracket slots
+// that week's or later results decided are emptied again, and that week's games can use pregame player-level chances.
+export function oddsAsOf(S, week, overrides) {
+  if (!S.oddsInput) return null;
+  const upTo = week - 1;
+  const st = {};
+  S.rids.forEach(r => { st[r] = { wins: 0, losses: 0, ties: 0, pf: 0 }; });
+  S.games.filter(g => !g.playoff && g.week <= upTo).forEach(g => {
+    st[g.a].pf += g.ap; st[g.b].pf += g.bp;
+    if (g.ap > g.bp) { st[g.a].wins++; st[g.b].losses++; } else if (g.bp > g.ap) { st[g.b].wins++; st[g.a].losses++; } else { st[g.a].ties++; st[g.b].ties++; }
+  });
+  const src = S.oddsInput.raw;
+  const spanStart = r => ((src.roundSpans && src.roundSpans[r - 1]) || [src.playoffWeekStart + r - 1])[0];
+  const W = (src.winners || []).map(m => Object.assign({}, m));
+  W.forEach(m => {
+    if (spanStart(m.r) <= upTo) return;
+    delete m.w; delete m.l;
+    if (m.r > 1) ['t1', 't2'].forEach(t => { const v = m[t]; if (typeof v === 'number' && (src.winners || []).some(x => x.r === m.r - 1 && (x.t1 === v || x.t2 === v))) m[t] = null; });  // check the original bracket, not the copy being emptied
+  });
+  const snap = Object.assign(Object.create(S), { scoredThrough: upTo, currentWeek: week, isCurrent: true });
+  return simulateOdds(snap, Object.assign({}, src, { winners: W }), S.byWeek, st, overrides);
+}
+
 // Title odds again with this week's games decided by the player-level win chances.
 export function rerunOdds(S, overrides) {
   if (!S.oddsInput) return;
@@ -637,7 +660,7 @@ function buildSeason(raw, players, isNewest, later, format, opts) {
   // Playoff odds for a season still being played.
   if (S.isCurrent && !opts.skipOdds) S.odds = simulateOdds(S, raw, byWeek, st);
   S.scoring = raw.scoring || null;
-  if (S.isCurrent) S.oddsInput = { raw: { winners: raw.winners, playoffWeekStart: raw.playoffWeekStart, playoffSeedType: raw.playoffSeedType, roundSpans: raw.roundSpans, lastWeek: raw.lastWeek }, st };
+  S.oddsInput = { raw: { winners: raw.winners, playoffWeekStart: raw.playoffWeekStart, playoffSeedType: raw.playoffSeedType, roundSpans: raw.roundSpans, lastWeek: raw.lastWeek }, st };
 
   return S;
 }
@@ -649,7 +672,8 @@ function simulateOdds(S, raw, byWeek, st, overrides) {
   const lastReg = raw.playoffWeekStart - 1;
   const rids = S.rids;
   const scoresBy = {};
-  rids.forEach(r => { scoresBy[r] = S.regWeeks.map(w => byWeek[w][r] ? byWeek[w][r].points : null).filter(x => x != null); });
+  // Only finished weeks count (not the week being played, and not weeks after an as-of date).
+  rids.forEach(r => { scoresBy[r] = S.regWeeks.filter(w => w <= S.scoredThrough).map(w => byWeek[w][r] ? byWeek[w][r].points : null).filter(x => x != null); });
   const all = [].concat.apply([], rids.map(r => scoresBy[r]));
   const leagueMean = mean(all) || 110;
   const leagueSd = sd(all) || 25;
