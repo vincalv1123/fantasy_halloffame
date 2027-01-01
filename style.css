@@ -538,3 +538,8 @@ select.older-sel option { background: var(--bg); color: var(--fg); }
 .rnums { display: inline-flex; gap: 10px; flex: none; }
 .rnums > span { min-width: 46px; text-align: right; }
 .rname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wp { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
+.wp:empty { display: none; }
+.wp-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.wp-bar { height: 8px; border-radius: 4px; background: #3B5258; overflow: hidden; }
+.wp-bar i { display: block; height: 100%; background: var(--up); border-radius: 4px 0 0 4px; }

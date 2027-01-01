@@ -1,7 +1,7 @@
 // Turns raw Sleeper data into every stat, award and score the site shows.
 // Pure functions only: nothing here touches the page or the network.
 
-import { CONFIG } from './config.js?v=202701010210';
+import { CONFIG } from './config.js?v=202701011300';
 
 const ELIGIBLE = {
   QB: ['QB'], RB: ['RB'], WR: ['WR'], TE: ['TE'], K: ['K'], DEF: ['DEF'],
@@ -53,6 +53,12 @@ function scale(values) {
 }
 
 // Best possible lineup from the players a team had that week.
+// Title odds again with this week's games decided by the player-level win chances.
+export function rerunOdds(S, overrides) {
+  if (!S.oddsInput) return;
+  S.odds = simulateOdds(S, S.oddsInput.raw, S.byWeek, S.oddsInput.st, overrides);
+}
+
 export function optimalPoints(slots, playerIds, pointsById, positionOf) {
   const order = slots
     .filter(s => ELIGIBLE[s])
@@ -630,11 +636,16 @@ function buildSeason(raw, players, isNewest, later, format, opts) {
 
   // Playoff odds for a season still being played.
   if (S.isCurrent && !opts.skipOdds) S.odds = simulateOdds(S, raw, byWeek, st);
+  S.scoring = raw.scoring || null;
+  if (S.isCurrent) S.oddsInput = { raw: { winners: raw.winners, playoffWeekStart: raw.playoffWeekStart, playoffSeedType: raw.playoffSeedType, roundSpans: raw.roundSpans, lastWeek: raw.lastWeek }, st };
 
   return S;
 }
 
-function simulateOdds(S, raw, byWeek, st) {
+function simulateOdds(S, raw, byWeek, st, overrides) {
+  // overrides: win chances for this week's games from the player-level sim ("a-b" with a < b → chance a wins).
+  const ovr = (a, b, week) => { if (!overrides || week !== S.currentWeek || a == null || b == null) return null;
+    const p = overrides[a < b ? a + '-' + b : b + '-' + a]; if (p == null) return null; return Math.random() < (a < b ? p : 1 - p) ? a : b; };
   const lastReg = raw.playoffWeekStart - 1;
   const rids = S.rids;
   const scoresBy = {};
@@ -654,7 +665,7 @@ function simulateOdds(S, raw, byWeek, st) {
   for (let w = S.scoredThrough + 1; w <= lastReg; w++) {
     const groups = {};
     Object.values(byWeek[w] || {}).forEach(m => { if (m.matchup_id != null) (groups[m.matchup_id] = groups[m.matchup_id] || []).push(m.roster_id); });
-    Object.values(groups).forEach(g => { if (g.length === 2) future.push(g); });
+    Object.values(groups).forEach(g => { if (g.length === 2) future.push([g[0], g[1], w]); });
   }
   const made = {}; const top = {}; const titles = {}; const finals = {}; const byes = {};
   rids.forEach(r => { made[r] = 0; top[r] = 0; titles[r] = 0; finals[r] = 0; byes[r] = 0; });
@@ -728,7 +739,7 @@ function simulateOdds(S, raw, byWeek, st) {
       }
       sides.forEach(({ m, a, b }) => {
         const week = spanOf(raw, m.r)[1];
-        let w; if (m.w && week <= S.scoredThrough) w = m.w; else w = play(a, b, m.r);
+        let w; if (m.w && week <= S.scoredThrough) w = m.w; else { const sp = spanOf(raw, m.r); w = (sp[0] <= S.currentWeek && S.currentWeek <= sp[1] ? ovr(a, b, S.currentWeek) : null) ?? play(a, b, m.r); }
         res[m.m] = { w, l: w === a ? b : a };
         if (m.p === 1) { champ = w; finalists = [a, b]; }
       });
@@ -738,11 +749,12 @@ function simulateOdds(S, raw, byWeek, st) {
   for (let i = 0; i < N; i++) {
     const wins = {}; const pf = {};
     rids.forEach(r => { wins[r] = st[r].wins + st[r].ties / 2; pf[r] = st[r].pf; });
-    future.forEach(([a, b]) => {
+    future.forEach(([a, b, w]) => {
       const sa = params[a].m + params[a].s * normal();
       const sb = params[b].m + params[b].s * normal();
       pf[a] += sa; pf[b] += sb;
-      if (sa > sb) wins[a]++; else wins[b]++;
+      const o = ovr(a, b, w);
+      if (o != null) wins[o]++; else if (sa > sb) wins[a]++; else wins[b]++;
     });
     const order = rids.slice().sort((a, b) => wins[b] - wins[a] || pf[b] - pf[a]);
     const seeds = order.slice(0, S.playoffTeams);
@@ -1111,6 +1123,8 @@ export function buildModel(data, format) {
   const nameOf = id => (managers[id] ? managers[id].name : 'Unknown');
   const playerName = pid => (players[pid] ? players[pid][0] : pid);
   const playerPos = pid => (players[pid] ? players[pid][1] : '');
+  const playerTeam = pid => (players[pid] ? players[pid][2] || null : null);
+  const playerInj = pid => (players[pid] ? players[pid][3] || null : null);
 
   // Career totals per manager.
   const career = {};
@@ -1266,7 +1280,7 @@ export function buildModel(data, format) {
 
   return {
     seasons, managers, career, leaderboard, records, h2h, h2hRecord, rivalry, allTrades, heist, swapCareer,
-    nameOf, playerName, playerPos, newest,
+    nameOf, playerName, playerPos, playerTeam, playerInj, newest,
     dynDrafts, scout
   };
 }

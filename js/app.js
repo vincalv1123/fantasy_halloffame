@@ -2,10 +2,11 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202701010210';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701010210';
-import { buildModel, optimalPoints } from './model.js?v=202701010210';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701010210';
+import { CONFIG } from './config.js?v=202701011300';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701011300';
+import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701011300';
+import { winChances } from './livesim.js?v=202701011300';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701011300';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -740,6 +741,26 @@ function matchupPreview(S, ra, rb, week) {
     <a href="${PX}vs-${encodeURIComponent(a)}~${encodeURIComponent(b)}">Full head-to-head →</a></div>`;
 }
 
+// Title (and playoff) odds table; rebuilt when the live win chances come in.
+function oddsSection(S) {
+  if (!S.odds || S.champion) return '';
+  const nm = r => name(S.ownerOf[r]);
+  const ml = r => mlink(S.ownerOf[r]);
+      const O = S.odds;
+      const pctLabel = x => { const p = x * 100; return p >= 99.5 && p < 100 ? '>99%' : p > 0 && p < 0.5 ? '<1%' : Math.round(p) + '%'; };
+      const rows = S.rids.slice().sort((a, b) => O.byRid[b].title - O.byRid[a].title || O.byRid[b].playoffs - O.byRid[a].playoffs);
+      const showPlayoffs = !O.bracketLive;
+      const fav = rows[0];
+      return section(`<div class="head"><h2>${showPlayoffs ? 'Playoff and title odds' : 'Title odds'}</h2><span class="note">${CONFIG.simulations.toLocaleString()} simulated seasons</span></div>
+        <p class="lead">${nm(fav)} is the title favorite at ${pctLabel(O.byRid[fav].title)}.</p>
+        <div class="scroll"><table class="table"><thead><tr><th>Team</th>${showPlayoffs ? '<th>Playoffs</th>' : ''}${showPlayoffs && O.byeCount ? '<th>Bye</th>' : ''}<th>Final</th><th>Title</th></tr></thead><tbody>
+        ${rows.map((r, i) => { const o = O.byRid[r]; const st = S.st[r];
+          return `<tr><td class="t"><a href="${ml(r)}" style="text-decoration:none">${nm(r)}</a> <span class="note">${wl(st.wins, st.losses, st.ties)}</span></td>
+            ${showPlayoffs ? `<td>${pctLabel(o.playoffs)}</td>` : ''}${showPlayoffs && O.byeCount ? `<td>${pctLabel(o.bye)}</td>` : ''}<td style="color:#C9D3D2">${pctLabel(o.final)}</td>
+            <td><span style="display:inline-flex;align-items:center;gap:8px;justify-content:flex-end"><span class="bar thick" style="width:60px;display:inline-block"><i style="width:${o.title * 100}%;background:${i === 0 ? GOLD : '#C9D3D2'}"></i></span>${pctLabel(o.title)}</span></td></tr>`; }).join('')}</tbody></table></div>
+        <span class="note">${showPlayoffs ? 'Every remaining regular-season game, then the playoff bracket (top ' + S.playoffTeams + (O.byeCount ? ', with first-round byes for the top ' + O.byeCount : '') + '), is played out using each team\'s scoring this season.' : 'The rest of the bracket is played out using each team\'s scoring this season. Games already played count as they happened.'}</span>`);
+}
+
 function liveGames(S, week, list) {
   const groups = {};
   (list || []).forEach(m => { if (m.matchup_id != null) (groups[m.matchup_id] = groups[m.matchup_id] || []).push(m); });
@@ -751,8 +772,33 @@ function liveGames(S, week, list) {
     return `<div class="box mclick" data-matchup="${S.season}:${week}:${a.matchup_id}" role="button" tabindex="0" aria-label="Lineups and player stats"><div class="top-line"><span>Week ${week}</span><span>${final ? 'Final' : 'Live'} · tap for lineups</span></div><div class="game">
       <a class="${aLead ? 'lead-t' : 'trail-t'}" href="${mlink(S.ownerOf[a.roster_id])}" style="text-decoration:none">${name(S.ownerOf[a.roster_id])}</a><span class="score">${f2(a.points || 0)}</span>
       <a class="${aLead ? 'trail-t' : 'lead-t'}" href="${mlink(S.ownerOf[b.roster_id])}" style="text-decoration:none">${name(S.ownerOf[b.roster_id])}</a><span class="score">${f2(b.points || 0)}</span></div>
+      ${final ? '' : `<div class="wp" data-wp="${a.roster_id}-${b.roster_id}">${wpHtml(S, a.roster_id, b.roster_id)}</div>`}
       ${matchupPreview(S, a.roster_id, b.roster_id, week)}</div>`;
   }).join('');
+}
+// Win-chance bar for a matchup card (filled in once the player-level sim has run).
+function wpHtml(S, a, b) {
+  const W = S.liveWP; if (!W || !W.byRid[a] || !W.byRid[b]) return '';
+  const pa = W.byRid[a].win; const pct = x => { const p = x * 100; return p > 99.5 ? '>99%' : p < 0.5 ? '<1%' : Math.round(p) + '%'; };
+  return `<div class="wp-row"><span class="note">${W.live ? 'Live win chance' : 'Pregame win chance'}</span><span class="note">Projected ${f1(W.byRid[a].proj)}–${f1(W.byRid[b].proj)}</span></div>
+    <div class="wp-bar" role="img" aria-label="${pct(pa)} to ${pct(1 - pa)}"><i style="width:${(pa * 100).toFixed(1)}%"></i></div>
+    <div class="wp-row"><b class="num">${pct(pa)}</b><b class="num">${pct(1 - pa)}</b></div>`;
+}
+// Runs the player-level sim: once a week in the regular season (pregame), every refresh in the playoffs (live).
+async function runWinChances(S, week) {
+  const live = week >= S.playoffWeekStart;
+  if (!live && S.liveWP && S.liveWP.week === week) return paintWinChances(S);
+  try {
+    const r = await winChances(S, M, week, live);
+    if (!r || !Object.keys(r.byRid).length) return;
+    r.week = week; S.liveWP = r;
+    if (!S.champion) rerunOdds(S, r.pairs);
+    paintWinChances(S);
+  } catch (e) { /* keep what's showing */ }
+}
+function paintWinChances(S) {
+  document.querySelectorAll('[data-wp]').forEach(el => { const [a, b] = el.dataset.wp.split('-').map(Number); el.innerHTML = wpHtml(S, a, b); });
+  const box = document.getElementById('odds-wrap'); if (box) box.innerHTML = oddsSection(S);
 }
 
 // Every award a season hands out. The season tab shows the tile set; the Awards page shows all of them.
@@ -940,21 +986,7 @@ function viewSeason(S) {
       <h1>${S.season} season. <span class="soft">${liveWeek ? 'Week ' + liveWeek + ' is underway.' : 'Through Week ' + S.scoredThrough + '.'}</span></h1>`, 'hero'));
     if (liveWeek) out.push(section(`<div class="head"><h2>This week's matchups</h2><span class="note">Current score</span></div><div id="live-games" style="display:flex;flex-direction:column;gap:10px">${liveGames(S, liveWeek, Object.values(S.byWeek[liveWeek] || {}))}</div>`));
     if (!S.champion && bracketStarted(S)) out.push(bracketSection(S));
-    if (S.odds && !S.champion && S.regWeeks.length) {
-      const O = S.odds;
-      const pctLabel = x => { const p = x * 100; return p >= 99.5 && p < 100 ? '>99%' : p > 0 && p < 0.5 ? '<1%' : Math.round(p) + '%'; };
-      const rows = S.rids.slice().sort((a, b) => O.byRid[b].title - O.byRid[a].title || O.byRid[b].playoffs - O.byRid[a].playoffs);
-      const showPlayoffs = !O.bracketLive;
-      const fav = rows[0];
-      out.push(section(`<div class="head"><h2>${showPlayoffs ? 'Playoff and title odds' : 'Title odds'}</h2><span class="note">${CONFIG.simulations.toLocaleString()} simulated seasons</span></div>
-        <p class="lead">${nm(fav)} is the title favorite at ${pctLabel(O.byRid[fav].title)}.</p>
-        <div class="scroll"><table class="table"><thead><tr><th>Team</th>${showPlayoffs ? '<th>Playoffs</th>' : ''}${showPlayoffs && O.byeCount ? '<th>Bye</th>' : ''}<th>Final</th><th>Title</th></tr></thead><tbody>
-        ${rows.map((r, i) => { const o = O.byRid[r]; const st = S.st[r];
-          return `<tr><td class="t"><a href="${ml(r)}" style="text-decoration:none">${nm(r)}</a> <span class="note">${wl(st.wins, st.losses, st.ties)}</span></td>
-            ${showPlayoffs ? `<td>${pctLabel(o.playoffs)}</td>` : ''}${showPlayoffs && O.byeCount ? `<td>${pctLabel(o.bye)}</td>` : ''}<td style="color:#C9D3D2">${pctLabel(o.final)}</td>
-            <td><span style="display:inline-flex;align-items:center;gap:8px;justify-content:flex-end"><span class="bar thick" style="width:60px;display:inline-block"><i style="width:${o.title * 100}%;background:${i === 0 ? GOLD : '#C9D3D2'}"></i></span>${pctLabel(o.title)}</span></td></tr>`; }).join('')}</tbody></table></div>
-        <span class="note">${showPlayoffs ? 'Every remaining regular-season game, then the playoff bracket (top ' + S.playoffTeams + (O.byeCount ? ', with first-round byes for the top ' + O.byeCount : '') + '), is played out using each team\'s scoring this season.' : 'The rest of the bracket is played out using each team\'s scoring this season. Games already played count as they happened.'}</span>`));
-    }
+    if (S.odds && !S.champion) out.push(`<div id="odds-wrap">${oddsSection(S)}</div>`);
   } else {
     const rounds = S.games.filter(g => g.playoff).reduce((m, g) => Math.max(m, g.round || 0), 0);
     out.push(section(`<div class="eyebrow">Season complete · ${S.regWeeks.length} weeks + ${rounds} playoff rounds</div>
@@ -1070,6 +1102,7 @@ function startLive(S, week) {
       el.innerHTML = liveGames(S, week, list);
       const bk = document.getElementById('season-bracket');
       if (bk) bk.innerHTML = seasonBracket(S);
+      runWinChances(S, week);
       const u = document.getElementById('updated');
       if (u) u.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     } catch (e) { /* keep last scores */ }
@@ -2819,7 +2852,7 @@ function render() {
     const v = viewSeason(S);
     $app.innerHTML = v.html;
     bindPowerLegend(S, v.defaultHL);
-    if (v.liveWeek && v.liveWeek > S.scoredThrough) startLive(S, v.liveWeek);
+    if (v.liveWeek && v.liveWeek > S.scoredThrough) { startLive(S, v.liveWeek); runWinChances(S, v.liveWeek); }
     document.title = S.season + suffix;
   } else if (route.view === 'player') {
     $app.innerHTML = viewPlayer(route.pid);
