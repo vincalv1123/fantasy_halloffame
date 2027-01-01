@@ -529,3 +529,8 @@ select.older-sel option { background: var(--bg); color: var(--fg); }
 .recap-wrap { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .recap-img { width: 100%; max-width: 540px; height: auto; border-radius: 12px; border: 1px solid var(--line); }
 .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line-strong); }
+.rgroups { columns: 3 230px; column-gap: 24px; }
+.rgroup { display: flex; flex-direction: column; break-inside: avoid; margin-bottom: 16px; }
+.rpos { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.rline { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.rline .tag { font-size: 10px; padding: 2px 6px; margin-left: 4px; }

@@ -2,10 +2,10 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202612300930';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202612300930';
-import { buildModel, optimalPoints } from './model.js?v=202612300930';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202612300930';
+import { CONFIG } from './config.js?v=202701010200';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701010200';
+import { buildModel, optimalPoints } from './model.js?v=202701010200';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701010200';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -1220,6 +1220,29 @@ function managerCareerAwards(id, list) {
   return html;
 }
 
+// ---------- Current dynasty roster (manager profiles) ----------
+const POS_RANK = { QB: 0, RB: 1, WR: 2, TE: 3, K: 4, DEF: 5 };
+function starterPoints(S, rid) {
+  const t = {};
+  for (let w = 1; w <= Math.min(S.scoredThrough, S.lastWeek); w++) { const m = S.byWeek[w] && S.byWeek[w][rid]; if (!m) continue;
+    (m.starters || []).forEach(p => { if (p && p !== '0') t[p] = (t[p] || 0) + ((m.players_points || {})[p] || 0); }); }
+  return t;
+}
+function currentRosterSection(id) {
+  if (LG.format !== 'dynasty') return '';
+  const S = M.seasons[0]; if (!S || !S.rosterPlayers) return '';
+  const rid = S.rids.find(r => S.ownerOf[r] === id); if (rid == null) return '';
+  const players = (S.rosterPlayers[rid] || []).filter(p => p && p !== '0'); if (!players.length) return '';
+  const pts = starterPoints(S, rid);
+  const taxi = (S.taxi && S.taxi[rid]) || new Set(); const ir = (S.reserve && S.reserve[rid]) || new Set();
+  const groups = {};
+  players.forEach(p => { const pos = M.playerPos(p) || '—'; (groups[pos] = groups[pos] || []).push(p); });
+  const order = Object.keys(groups).sort((a, b) => (POS_RANK[a] ?? 9) - (POS_RANK[b] ?? 9) || a.localeCompare(b));
+  return section(`<div class="head"><h2>Current roster</h2><span class="note">${players.length} players · ${S.season} starter points</span></div>
+    <div class="rgroups">${order.map(pos => `<div class="rgroup"><span class="note rpos">${esc(pos)}</span>${groups[pos].sort((a, b) => (pts[b] || 0) - (pts[a] || 0)).map(p =>
+      `<div class="rline"><span>${player(p)}${taxi.has(p) ? ' <span class="tag">Taxi</span>' : ''}${ir.has(p) ? ' <span class="tag down">IR</span>' : ''}</span><span class="num note">${pts[p] ? f1(pts[p]) : '—'}</span></div>`).join('')}</div>`).join('')}</div>
+    <span class="note">Live from Sleeper. Points are what each player scored in this team's starting lineup this season.</span>`);
+}
 function viewManager(id, seasonSel) {
   const c = M.career[id];
   if (!c) return section(`<h1>Manager not found.</h1><a class="btn" href="${PX}all">Back to All-Time</a>`, 'hero');
@@ -1237,6 +1260,7 @@ function viewManager(id, seasonSel) {
     ${M.managers[id].teamNames.length ? `<span class="note">Team names: ${M.managers[id].teamNames.map(esc).join(' · ')}</span>` : ''}
     <nav class="chips" aria-label="Choose a season" style="padding-top:6px"><a class="pill${sel ? '' : ' on'}" href="${mlink(id)}">Career</a>
     ${list.map(x => `<a class="pill${sel === x ? ' on' : ''}" href="${mlink(id)}@${x.S.season}">${x.S.isCurrent ? '<span class="dot"></span>' : ''}${x.S.season}</a>`).join('')}</nav>`, 'hero'));
+  if (!sel) { const cr = currentRosterSection(id); if (cr) out.push(cr); }
   const who = ownerBox(id);
   if (who) out.push(section(who));
 

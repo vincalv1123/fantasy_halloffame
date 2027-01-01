@@ -1,7 +1,7 @@
 // Turns raw Sleeper data into every stat, award and score the site shows.
 // Pure functions only: nothing here touches the page or the network.
 
-import { CONFIG } from './config.js?v=202612300930';
+import { CONFIG } from './config.js?v=202701010200';
 
 const ELIGIBLE = {
   QB: ['QB'], RB: ['RB'], WR: ['WR'], TE: ['TE'], K: ['K'], DEF: ['DEF'],
@@ -271,6 +271,9 @@ function buildSeason(raw, players, isNewest, later, format, opts) {
   S.taxi = Object.keys(taxi).length ? taxi : null;
   S.reserve = {};
   raw.rosters.forEach(r => { if (r.reserve && r.reserve.length) S.reserve[r.roster_id] = new Set(r.reserve); });
+  // Full rosters as Sleeper has them now (the current season's is the live roster; seasons saved earlier may lack it).
+  S.rosterPlayers = {};
+  raw.rosters.forEach(r => { if (r.players && r.players.length) S.rosterPlayers[r.roster_id] = r.players; });
 
   // Start/sit efficiency and bench blunders.
   const eff = {};
