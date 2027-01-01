@@ -1,7 +1,7 @@
 // Turns raw Sleeper data into every stat, award and score the site shows.
 // Pure functions only: nothing here touches the page or the network.
 
-import { CONFIG } from './config.js?v=202701011300';
+import { CONFIG } from './config.js?v=202701011330';
 
 const ELIGIBLE = {
   QB: ['QB'], RB: ['RB'], WR: ['WR'], TE: ['TE'], K: ['K'], DEF: ['DEF'],
@@ -667,8 +667,8 @@ function simulateOdds(S, raw, byWeek, st, overrides) {
     Object.values(byWeek[w] || {}).forEach(m => { if (m.matchup_id != null) (groups[m.matchup_id] = groups[m.matchup_id] || []).push(m.roster_id); });
     Object.values(groups).forEach(g => { if (g.length === 2) future.push([g[0], g[1], w]); });
   }
-  const made = {}; const top = {}; const titles = {}; const finals = {}; const byes = {};
-  rids.forEach(r => { made[r] = 0; top[r] = 0; titles[r] = 0; finals[r] = 0; byes[r] = 0; });
+  const made = {}; const top = {}; const titles = {}; const finals = {}; const byes = {}; const lasts = {};
+  rids.forEach(r => { made[r] = 0; top[r] = 0; titles[r] = 0; finals[r] = 0; byes[r] = 0; lasts[r] = 0; });
   // First-round byes go to the top seeds when the playoff field isn't a power of two (6 teams: seeds 1–2).
   let bracketSize = 1; while (bracketSize < S.playoffTeams) bracketSize *= 2;
   const byeCount = bracketSize - S.playoffTeams;
@@ -761,12 +761,13 @@ function simulateOdds(S, raw, byWeek, st, overrides) {
     seeds.forEach(r => { made[r]++; });
     seeds.slice(0, byeCount).forEach(r => { byes[r]++; });
     top[order[0]]++;
+    lasts[order[order.length - 1]]++;
     const out = bracketLive ? bracketFromSleeper() : bracketFromSeeds(seeds);
     if (out.champ != null) titles[out.champ]++;
     out.finalists.forEach(r => { if (r != null) finals[r]++; });
   }
   const out = {};
-  rids.forEach(r => { out[r] = { playoffs: bracketLive ? (S.playoffRids.has(r) ? 1 : 0) : made[r] / N, first: top[r] / N, bye: byes[r] / N, title: titles[r] / N, final: finals[r] / N }; });
+  rids.forEach(r => { out[r] = { playoffs: bracketLive ? (S.playoffRids.has(r) ? 1 : 0) : made[r] / N, first: top[r] / N, bye: byes[r] / N, title: titles[r] / N, final: finals[r] / N, last: lasts[r] / N }; });
   return { byRid: out, remainingWeeks: Math.max(0, lastReg - S.scoredThrough), bracketLive, byeCount };
 }
 

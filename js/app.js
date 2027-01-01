@@ -2,11 +2,11 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202701011300';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701011300';
-import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701011300';
-import { winChances } from './livesim.js?v=202701011300';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701011300';
+import { CONFIG } from './config.js?v=202701011330';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701011330';
+import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701011330';
+import { winChances } from './livesim.js?v=202701011330';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701011330';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -2736,6 +2736,11 @@ function runQuery(q) {
   if (!q.trim()) return '';
   const P = parseQuery(q, M);
   const html = answerQuery(M, P);
+  if (html && html.indexOf('data-odds-pending') >= 0) {
+    const S = M.seasons.find(s => s.isCurrent);
+    const wk = S && S.currentWeek && S.currentWeek <= S.lastWeek && S.currentWeek > S.scoredThrough ? S.currentWeek : null;
+    if (wk) runWinChances(S, wk).then(() => { const el = document.getElementById('results'); if (el && lastQuery === q && S.liveWP) el.innerHTML = runQuery(q); });
+  }
   if (html) return html;
   return `<div class="answer"><h2 class="ans-title">I couldn't tell what to look up.</h2>${HELP}</div>`;
 }
