@@ -559,3 +559,8 @@ select.older-sel option { background: var(--bg); color: var(--fg); }
 .sh-form { padding: 4px 0 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .sh-fill { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; color: #D7DEDD; }
 .sh-fill select, .sh-fill input { background: #0E1A1D; border: 1px solid #3B5A61; color: #F1F4F3; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 14px; max-width: 100%; }
+.hdr-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hdr-back { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-left: -8px; border-radius: 999px; color: #F1F4F3; }
+.hdr-back[hidden] { display: none; }
+.hdr-back:active { background: #1B2A2E; }
+.hdr-back:focus-visible { outline: 2px solid #E8B04B; }

@@ -16,15 +16,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="style.css?v=202701011850">
+<link rel="stylesheet" href="style.css?v=202701011900">
 </head>
 <body>
 <header class="top">
   <div class="wrap">
+    <span class="hdr-left"><button type="button" class="hdr-back" id="hdr-back" hidden aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <a class="brand" href="#all" id="brand">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/></svg>
       Sleeper Hall of Fame
-    </a>
+    </a></span>
     <span class="hdr-right"><span class="meta" id="meta"></span><button type="button" class="refresh" id="refresh" hidden aria-label="Refresh data from Sleeper"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg><span class="refresh-label">Refresh</span></button></span>
   </div>
 </header>
@@ -35,7 +36,8 @@
 <footer><div class="wrap"><span>Live from Sleeper · refreshes on every visit</span><span>New seasons are added automatically.</span></div></footer>
 </div>
 </div>
-<script>/* fresh-check */(function(){var V="202701011850";try{fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){t=(t||"").trim();var u=new URL(location.href);if(t&&t!==V&&u.searchParams.get("fresh")!==t){u.searchParams.set("fresh",t);location.replace(u.toString());}}).catch(function(){});}catch(e){}})();</script>
-<script type="module" src="js/app.js?v=202701011850"></script>
+<script>/* fresh-check */(function(){var V="202701011900";try{fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){t=(t||"").trim();var u=new URL(location.href);if(t&&t!==V&&u.searchParams.get("fresh")!==t){u.searchParams.set("fresh",t);location.replace(u.toString());}}).catch(function(){});}catch(e){}})();</script>
+<script>/* back button, home-screen app only: the browser's own back button is gone there */(function(){var sa=(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone;if(!sa)return;var b=document.getElementById("hdr-back");if(!b)return;var st=[location.hash];function show(){b.hidden=st.length<2;}addEventListener("hashchange",function(){var h=location.hash;if(st.length>1&&st[st.length-2]===h)st.pop();else if(st[st.length-1]!==h)st.push(h);show();});b.addEventListener("click",function(){history.back();});show();})();</script>
+<script type="module" src="js/app.js?v=202701011900"></script>
 </body>
 </html>
