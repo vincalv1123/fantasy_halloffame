@@ -2,12 +2,12 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202701012000';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701012000';
-import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701012000';
-import { winChances } from './livesim.js?v=202701012000';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701012000';
-import { helperHtml, bindHelper } from './helper.js?v=202701012000';
+import { CONFIG } from './config.js?v=202701012030';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701012030';
+import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701012030';
+import { winChances } from './livesim.js?v=202701012030';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701012030';
+import { helperHtml, bindHelper } from './helper.js?v=202701012030';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -213,7 +213,7 @@ function seasonTabs(route) {
 document.addEventListener('change', e => { const sel = e.target.closest && e.target.closest('select.older-sel'); if (sel && sel.value) location.hash = PX + 's' + sel.value; });
 function renderTabs(route) {
   const items = [`<a class="pill${route.view === 'all' ? ' on' : ''}" href="${PX}all">All-Time</a>`, `<a class="pill${route.view === 'records' ? ' on' : ''}" href="${PX}records">Records</a>`, `<a class="pill${route.view === 'recap' ? ' on' : ''}" href="${PX}recap">Weekly recap</a>`, `<a class="pill${route.view === 'playoffs' ? ' on' : ''}" href="${PX}playoffs">Playoffs</a>`, `<a class="pill${route.view === 'search' ? ' on' : ''}" href="${PX}search">${SEARCH_ICON} Stat search</a>`, `<a class="pill${route.view === 'compare' ? ' on' : ''}" href="${PX}vs">Head to head</a>`,
-    `<a class="pill${route.view === 'drafts' ? ' on' : ''}" href="${PX}drafts">Drafts</a>`, `<a class="pill${route.view === 'awards' ? ' on' : ''}" href="${PX}awards">Awards</a>`, `<a class="pill${route.view === 'matchups' ? ' on' : ''}" href="${PX}matchups">Matchup history</a>`]
+    `<a class="pill${route.view === 'drafts' ? ' on' : ''}" href="${PX}drafts">Drafts</a>`, `<a class="pill${route.view === 'awards' ? ' on' : ''}" href="${PX}awards">Awards</a>`]
     .concat(['<span class="tabs-label" aria-hidden="true">Seasons</span>'])
     .concat(seasonTabs(route));
   $tabs.innerHTML = items.join('');
@@ -1474,7 +1474,7 @@ function viewCompare(a, b) {
     <div class="stats"><div><span>Avg margin</span><span>${r.games ? f1(r.margin) : '—'}</span></div><div><span>Playoffs</span><span>${r.playoff ? poW + '–' + poL : '—'}</span></div>
     <div><span>Last meeting</span><span style="font-size:13px">${last ? last.season + ' W' + last.week + ' · ' + (last.mine > last.theirs ? 'W' : last.mine < last.theirs ? 'L' : 'T') : '—'}</span></div></div></div></section>`);
 
-  // Every game between them, newest first; each opens that game in Matchup history.
+  // Every game between them, newest first; each opens that week's recap with the game picked out.
   const meetings = r.list.slice().sort((p, q) => Number(q.season) - Number(p.season) || q.week - p.week).map(m => {
     const S = seasonOf(m.season);
     const g = S ? weekGames(S, m.week).find(x => (S.ownerOf[x.a] === a && S.ownerOf[x.b] === b) || (S.ownerOf[x.a] === b && S.ownerOf[x.b] === a)) : null;
@@ -1484,7 +1484,7 @@ function viewCompare(a, b) {
     const cells = `<span class="year">${m.season}</span><span class="note">Week ${m.week}${champ ? ' · Title' : po ? ' · Playoffs' : ''}</span>
       <span class="num${aw ? ' win' : ''}">${f2(m.mine)}</span><span class="num${bw ? ' win' : ''}">${f2(m.theirs)}</span>`;
     return g ? `<button type="button" class="row meet rowbtn${tier}" data-matchup="${m.season}:${m.week}:${g.mid}">${cells}</button>`
-      : `<a class="row meet${tier}" href="${PX}matchups@${m.season}@${m.week}">${cells}</a>`;
+      : `<a class="row meet${tier}" href="${PX}recap@${m.season}@${m.week}${m.mid != null ? '@' + m.mid : ''}">${cells}</a>`;
   });
   out.push(section(`<div class="head"><h2>All meetings</h2><span class="note">${r.games} game${r.games === 1 ? '' : 's'} · tap one for lineups and stats</span></div>
     ${meetings.length ? `<div class="rows"><div class="row meet head-row"><span>Year</span><span>Week</span><span>${name(a)}</span><span>${name(b)}</span></div>${meetings.join('')}</div>` : '<p class="lead">These two have never played each other.</p>'}`));
@@ -1737,45 +1737,6 @@ function weekGames(S, w) {
   return list.sort((x, y) => rank(x) - rank(y) || x.mid - y.mid);
 }
 
-function historyWeeks(S) {
-  const last = Math.min(S.lastWeek, Math.max(S.scoredThrough, S.isCurrent ? S.currentWeek || 0 : 0));
-  const weeks = [];
-  for (let w = 1; w <= last; w++) {
-    const games = weekGames(S, w);
-    if (!games.length) continue;
-    const live = w > S.scoredThrough;
-    if (live && !games.some(g => g.ap || g.bp)) continue;
-    weeks.push({ w, games, live });
-  }
-  return weeks;
-}
-
-function viewMatchups(seasonSel, openWeek) {
-  const S = M.seasons.find(x => x.season === seasonSel) || M.seasons[0];
-  const nm = r => name(S.ownerOf[r]);
-  const weeks = historyWeeks(S);
-  const out = [];
-  out.push(section(`<div class="eyebrow">Matchup history</div>
-    <h1>${S.season} matchups. <span class="soft">Every week, every score.</span></h1>
-    <nav class="chips" aria-label="Choose a season">${M.seasons.map(x => `<a class="pill${x === S ? ' on' : ''}" href="${PX}matchups@${x.season}">${x.isCurrent ? '<span class="dot"></span>' : ''}${x.season}</a>`).join('')}</nav>`, 'hero'));
-  if (!weeks.length) { out.push(section('<p class="lead">No games played yet this season.</p>')); return out.join(''); }
-  const gameRow = (w, g) => { const aw = g.ap > g.bp; const bw = g.bp > g.ap;
-    return `<button type="button" class="pgame mbtn" data-matchup="${S.season}:${w}:${g.mid}">
-      ${g.label ? `<span class="note" style="text-transform:uppercase;letter-spacing:.05em;font-size:11px">${g.label}</span>` : ''}
-      <span class="line2"><span class="${aw ? 'lead-t' : 'trail-t'}">${nm(g.a)}</span><span class="num ${aw ? '' : 'trail-t'}">${f2(g.ap)}</span></span>
-      <span class="line2"><span class="${bw ? 'lead-t' : 'trail-t'}">${nm(g.b)}</span><span class="num ${bw ? '' : 'trail-t'}">${f2(g.bp)}</span></span></button>`; };
-  const blocks = weeks.slice().reverse().map(({ w, games, live }) => {
-    const flat = [].concat.apply([], games.map(g => [[g.a, g.ap], [g.b, g.bp]]));
-    const hi = flat.sort((x, y) => y[1] - x[1])[0];
-    const tag = live ? 'In progress' : w >= S.playoffWeekStart ? 'Playoffs' : '';
-    return `<details class="calc" data-week="${w}"${w === openWeek ? ' open' : ''}><summary><span>Week ${w}${tag ? ` · <span class="note">${tag}</span>` : ''}</span><span class="note" style="margin-left:auto;padding-left:10px">High: ${nm(hi[0])} ${f1(hi[1])}</span></summary>
-      <div class="calc-body"><div class="mgrid">${games.map(g => gameRow(w, g)).join('')}</div></div></details>`;
-  });
-  out.push(section(`<div class="head"><h2>Weeks</h2><span class="note">Newest first · tap a week, then a game for both lineups</span></div>
-    <div style="display:flex;flex-direction:column;gap:8px">${blocks.join('')}</div>`));
-  return out.join('');
-}
-
 // The matchup key (season:week:matchup) for the game a roster played that week, for the pop-up.
 function gameKey(S, week, rid) {
   if (!S || !week || rid == null) return null;
@@ -1863,7 +1824,7 @@ function openMatchup(key) {
     <div class="mhead">${head(A, g.a)}${head(B, g.b, 1)}</div>
     <div class="mtable"><span class="note mlabel">Starters</span>${rowsHtml}
       ${benchHtml}</div>
-    ${location.hash.indexOf(PX + 'matchups') === 0 ? '' : `<a class="btn" href="${PX}matchups@${S.season}@${w}@${g.mid}" data-close style="align-self:flex-start">Open in Matchup history →</a>`}
+    ${location.hash.indexOf(PX + 'recap') === 0 || w > S.scoredThrough ? '' : `<a class="btn" href="${PX}recap@${S.season}@${w}@${g.mid}" data-close style="align-self:flex-start">Open the Week ${w} recap →</a>`}
     <p class="note" style="margin:0">Highlighted points won that lineup slot. Best possible = the highest score that week's roster could have started${S.taxi ? ' (taxi players left out)' : ''}.${S.taxi ? ' Sleeper only saves the latest taxi squads, so older weeks use ' + (S.isCurrent ? 'the current ones' : 'the end-of-season ones') + '.' : ''}</p>
   </div>`;
   dlg.dataset.key = key;
@@ -2550,7 +2511,7 @@ function dynCareer(pid, rows) {
 
 // ---------- Weekly recap ----------
 function recapWeeks(S) {
-  const last = Math.min(S.scoredThrough || 0, (S.playoffWeekStart || 15) + 2);
+  const last = Math.min(S.scoredThrough || 0, S.lastWeek || (S.playoffWeekStart || 15) + 2);
   const ws = []; for (let w = 1; w <= last; w++) if (weekGames(S, w).length) ws.push(w);
   return ws;
 }
@@ -2878,10 +2839,11 @@ function parse(h) {
   if (/^s\d{4}$/.test(h) && seasonOf(h.slice(1))) return { view: 'season', season: h.slice(1) };
   if (h.indexOf('m-') === 0) { const p = h.slice(2).split('@'); return { view: 'manager', id: p[0], season: p[1] || null }; }
   if (h.indexOf('p-') === 0) return { view: 'player', pid: h.slice(2) };
-  if (h === 'recap' || h.indexOf('recap@') === 0) { const p = h.split('@'); return { view: 'recap', season: p[1] || null, week: p[2] ? Number(p[2]) : null }; }
+  if (h === 'recap' || h.indexOf('recap@') === 0) { const p = h.split('@'); return { view: 'recap', season: p[1] || null, week: p[2] ? Number(p[2]) : null, mid: p[3] ? Number(p[3]) : null }; }
   if (h === 'search') return { view: 'search' };
   if (h === 'awards') return { view: 'awards' };
-  if (h === 'matchups' || h.indexOf('matchups@') === 0) { const p = h.split('@'); return { view: 'matchups', season: p[1] || null, week: p[2] ? Number(p[2]) : null, mid: p[3] ? Number(p[3]) : null }; }
+  // Old Matchup history links (the tab is gone) open that week's recap, with the game picked out.
+  if (h === 'matchups' || h.indexOf('matchups@') === 0) { const p = h.split('@'); return { view: 'recap', season: p[1] || null, week: p[2] ? Number(p[2]) : null, mid: p[3] ? Number(p[3]) : null }; }
   if (h === 'playoffs') return { view: 'playoffs' };
   if (h === 'records') return { view: 'records' };
   if (h === 'drafts' || h.indexOf('drafts@') === 0) return { view: 'drafts', season: h.split('@')[1] || null };
@@ -2916,6 +2878,11 @@ function render() {
     document.title = M.playerName(route.pid) + suffix;
   } else if (route.view === 'recap') {
     $app.innerHTML = viewRecap(route.season, route.week);
+    if (route.mid) setTimeout(() => {
+      // Arrived from a game (head to head, old links): point at it on the scoreboard.
+      const el = document.querySelector(`[data-matchup="${route.season}:${route.week}:${route.mid}"]`);
+      if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); }
+    }, 0);
     document.title = 'Weekly recap' + suffix;
   } else if (route.view === 'manager') {
     $app.innerHTML = viewManager(route.id, route.season);
@@ -2930,17 +2897,6 @@ function render() {
   } else if (route.view === 'playoffs') {
     $app.innerHTML = viewPlayoffs();
     document.title = 'Playoffs' + suffix;
-  } else if (route.view === 'matchups') {
-    $app.innerHTML = viewMatchups(route.season, route.week);
-    if (route.week) setTimeout(() => {
-      // Arrived from a matchup pop-up: open that week and point at the game.
-      const sel = route.mid ? `[data-matchup="${route.season}:${route.week}:${route.mid}"]` : `details[data-week="${route.week}"]`;
-      const el = document.querySelector(sel);
-      if (!el) return;
-      el.scrollIntoView({ block: 'center' });
-      if (route.mid) el.classList.add('flash');
-    }, 0);
-    document.title = 'Matchup history' + suffix;
   } else if (route.view === 'awards') {
     $app.innerHTML = viewAwards();
     document.title = 'Awards' + suffix;
