@@ -543,3 +543,5 @@ select.older-sel option { background: var(--bg); color: var(--fg); }
 .wp-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .wp-bar { height: 8px; border-radius: 4px; background: #3B5258; overflow: hidden; }
 .wp-bar i { display: block; height: 100%; background: var(--up); border-radius: 4px 0 0 4px; }
+.spark { display: flex; align-items: flex-end; gap: 3px; height: 64px; margin: 10px 0 4px; }
+.spark span { flex: 1; min-width: 4px; max-width: 18px; background: #3B5A61; border-radius: 3px 3px 0 0; }

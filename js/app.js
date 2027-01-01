@@ -2,11 +2,11 @@
 // The league comes from the address (?league=<id>&u=<username>); without one, the start screen shows.
 // Routes: #all, #search, #drafts[@season], #awards, #s<season>, #m-<managerId>[@season], #vs-<id>~<id>.
 
-import { CONFIG } from './config.js?v=202701011400';
-import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701011400';
-import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701011400';
-import { winChances } from './livesim.js?v=202701011400';
-import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701011400';
+import { CONFIG } from './config.js?v=202701011700';
+import { loadAll, loadLiveWeek, loadWeekStats, lookupUser, nflState, userLeagues, leagueInfo, clearSavedSeasons, checkOwner, saveOwner } from './data.js?v=202701011700';
+import { buildModel, optimalPoints, rerunOdds } from './model.js?v=202701011700';
+import { winChances } from './livesim.js?v=202701011700';
+import { parse as parseQuery, answer as answerQuery, EXAMPLES, HELP, examplesFor } from './search.js?v=202701011700';
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -2741,6 +2741,8 @@ function runQuery(q) {
     const wk = S && S.currentWeek && S.currentWeek <= S.lastWeek && S.currentWeek > S.scoredThrough ? S.currentWeek : null;
     if (wk) runWinChances(S, wk).then(() => { const el = document.getElementById('results'); if (el && lastQuery === q && S.liveWP) el.innerHTML = runQuery(q); });
   }
+  const seasonsPending = html && html.match(/data-season-pending="([\d,]+)"/);
+  if (seasonsPending) runSeasonWeeks(seasonsPending[1].split(','), q);
   const past = html && html.match(/data-past-pending="(\d+):(\d+)"/);
   if (past) {
     const S = M.seasons.find(s => s.season === past[1]); const wk = Number(past[2]);
@@ -2751,6 +2753,28 @@ function runQuery(q) {
   }
   if (html) return html;
   return `<div class="answer"><h2 class="ans-title">I couldn't tell what to look up.</h2>${HELP}</div>`;
+}
+// Pregame odds for every played week of the given seasons (for "lowest probability win" and the like), with progress.
+let seasonRun = null;
+async function runSeasonWeeks(list, q) {
+  if (seasonRun) return;
+  seasonRun = true;
+  const scoring = (M.seasons.find(s => s.scoring) || {}).scoring;
+  try {
+    const jobs = [];
+    list.forEach(season => { const S = M.seasons.find(s => s.season === season); if (!S) return;
+      const last = Math.min(S.scoredThrough + (S.isCurrent && S.champion == null ? 1 : 0), S.lastWeek || 17);
+      for (let w = 1; w <= last; w++) if (!(S.pastWP && S.pastWP[w])) jobs.push([S, w]); });
+    for (let i = 0; i < jobs.length; i++) {
+      const [S, w] = jobs[i];
+      const el = document.querySelector('[data-season-pending]');
+      if (el) el.textContent = `Working through every week's pregame odds: ${S.season} Week ${w} (${i + 1} of ${jobs.length}).`;
+      // A played week ignores today's injury report; the week being played keeps it (pregame odds).
+      const r = await winChances(S, M, w, false, { asOf: w <= S.scoredThrough, scoring, sims: 5000 }).catch(() => null);
+      S.pastWP = S.pastWP || {}; S.pastWP[w] = r && Object.keys(r.byRid).length ? r : { byRid: {}, pairs: {}, none: true };
+    }
+  } finally { seasonRun = null; }
+  const res = document.getElementById('results'); if (res && lastQuery === q) res.innerHTML = runQuery(q);
 }
 function viewSearch() {
   try { lastQuery = sessionStorage.getItem(qKey()) || lastQuery; } catch (e) { /* ignore */ }

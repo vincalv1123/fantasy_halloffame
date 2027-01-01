@@ -4,7 +4,7 @@
 // (shrunk halfway toward average), then blended 50/50 with Sleeper's projection for the week. Questionable players
 // can sit; teammates rise and fall together. In the playoffs it runs live: finished players are locked in and
 // players in progress only have their remaining share of the game simulated (game clock from ESPN's scoreboard).
-import { cacheGet, cacheSet } from './data.js?v=202701011400';
+import { cacheGet, cacheSet } from './data.js?v=202701011700';
 
 const API = 'https://api.sleeper.app/v1';
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
@@ -108,8 +108,9 @@ export async function winChances(S, M, week, live, opts = {}) {
     });
     const sa = side(A); const sb = side(B);
     const teams = [...new Set(sa.concat(sb).map(o => o.x.team))];
-    let wins = 0; const ta = new Float32Array(SIMS); const tb = new Float32Array(SIMS);
-    for (let i = 0; i < SIMS; i++) {
+    const NS = opts.sims || SIMS;
+    let wins = 0; const ta = new Float32Array(NS); const tb = new Float32Array(NS);
+    for (let i = 0; i < NS; i++) {
       const z = {}; teams.forEach(t => { z[t] = normal(); });
       const draw = o => {
         if (o.left <= 0) return o.cur;
@@ -122,7 +123,7 @@ export async function winChances(S, M, week, live, opts = {}) {
       if (a > b) wins++; else if (a === b) wins += 0.5;
       ta[i] = a; tb[i] = b;
     }
-    const pA = wins / SIMS; const ra = A.roster_id; const rb = B.roster_id;
+    const pA = wins / NS; const ra = A.roster_id; const rb = B.roster_id;
     pairs[ra < rb ? ra + '-' + rb : rb + '-' + ra] = ra < rb ? pA : 1 - pA;
     byRid[ra] = { win: pA, proj: median(Array.from(ta)), samples: ta, opp: rb }; byRid[rb] = { win: 1 - pA, proj: median(Array.from(tb)), samples: tb, opp: ra };
   });
