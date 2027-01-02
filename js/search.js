@@ -2,8 +2,8 @@
 // season, week and player it is about, and answers from the league data.
 // Rule-based, so it understands the question shapes listed in EXAMPLES and HELP.
 
-import { parseRank, rankAnswer } from './rank.js?v=202701012120';
-import { oddsAsOf } from './model.js?v=202701012120';
+import { parseRank, rankAnswer } from './rank.js?v=202701020100';
+import { oddsAsOf } from './model.js?v=202701020100';
 
 export const EXAMPLES = [
   'Best season ever by manager score',
@@ -148,7 +148,8 @@ function oddsKind(t) {
   if (/\b(most points|top score|high score|highest score|outscor\w*)\b/.test(t)) return { kind: 'topWeek' };
   if (/\b(3rd|third)\b/.test(t)) return { kind: 'third' };
   if (/\b(2nd|second|runner[- ]?up)\b/.test(t)) return { kind: 'second' };
-  if (/\b(last place|sacko|last|worst record|toilet)\b/.test(t)) return { kind: 'last' };
+  if (/\btoilet\b/.test(t)) return { kind: 'toilet' };
+  if (/\b(last place|sacko|last|worst record)\b/.test(t)) return { kind: 'last' };
   if (/\b(1 seed|one seed|first seed|top seed|no\.? ?1 seed|number one seed)\b/.test(t)) return { kind: 'first' };
   if (/\bbye\b/.test(t)) return { kind: 'bye' };
   if (/\b(final|finals|championship game|title game)\b/.test(t)) return { kind: 'final' };
@@ -254,10 +255,15 @@ function oddsAnswer(M, P, name, link) {
       note(`Each remaining game's chance multiplied together: the player-level sim for this week, each team's season scoring for later weeks. Currently ${wl(st.wins, st.losses, st.ties)}.`));
   }
 
+  // Toilet bowl (redraft leagues whose losers bracket sends the loser on)
+  if (kind === 'toilet') {
+    if (!S.toiletMode) return card('This league has no toilet bowl.', note('Dynasty leagues and consolation brackets don\'t have one. Try “last place” for the worst record.'));
+    if (S.toiletBowl && S.lastPlace != null) return card(`${ownerLink(S.lastPlace)} lost the ${S.season} toilet bowl.`);
+  }
   // Season odds from the title-odds simulation
   const O = S.odds;
   if (!O || S.champion != null) return card(S.champion != null ? `${esc(M.nameOf(S.ownerOf[S.champion]))} won the ${S.season} title.` : 'No season odds right now.', note('Season odds run while a season is being played.'));
-  const label = { title: 'winning the title', final: 'reaching the final', second: 'finishing 2nd', third: 'finishing 3rd', playoffs: 'making the playoffs', bye: 'getting a first-round bye', first: 'finishing as the No. 1 seed', last: 'finishing last in the standings' }[kind];
+  const label = { title: 'winning the title', final: 'reaching the final', second: 'finishing 2nd', third: 'finishing 3rd', playoffs: 'making the playoffs', bye: 'getting a first-round bye', first: 'finishing as the No. 1 seed', last: 'finishing last in the standings', toilet: 'losing the toilet bowl' }[kind];
   const key = { first: 'first' }[kind] || kind;
   if ((kind === 'playoffs' || kind === 'bye' || kind === 'first' || kind === 'last') && O.bracketLive) {
     if (id == null) return card(`The regular season is over.`);
@@ -286,7 +292,7 @@ function pastOdds(M, P, S, week, kind, x, id, rid, name, link) {
   const result = r => { const g = game(r); if (!g) return ''; const me = g.a === r ? g.ap : g.bp; const th = g.a === r ? g.bp : g.ap;
     return ` He ${me > th ? 'won' : me < th ? 'lost' : 'tied'} ${f2(me)}–${f2(th)}${g.playoff ? ' in the playoffs' : ''}.`; };
   const T = teamParams(S, week - 1);
-  if (id == null && ['title', 'final', 'second', 'third', 'playoffs', 'bye', 'first', 'last', 'topWeek'].indexOf(kind) < 0) return card('Name a team to get its odds.');
+  if (id == null && ['title', 'final', 'second', 'third', 'playoffs', 'bye', 'first', 'last', 'toilet', 'topWeek'].indexOf(kind) < 0) return card('Name a team to get its odds.');
 
   if (kind === 'win' || kind === 'score' || kind === 'record' || kind === 'topWeek') {
     const mine = id != null ? PW.byRid[rid] : null;
@@ -347,12 +353,14 @@ function pastOdds(M, P, S, week, kind, x, id, rid, name, link) {
 
   // Season odds as of that week
   S.pastOdds = S.pastOdds || {};
+  if (kind === 'toilet' && !S.toiletMode) return card(`${S.season} had no toilet bowl.`);
   const O = S.pastOdds[week] || (S.pastOdds[week] = oddsAsOf(S, week, PW.pairs));
   if (!O) return card('No season odds for that week.');
-  const label = { title: 'winning the title', final: 'reaching the final', second: 'finishing 2nd', third: 'finishing 3rd', playoffs: 'making the playoffs', bye: 'getting a first-round bye', first: 'finishing as the No. 1 seed', last: 'finishing last in the standings' }[kind];
+  const label = { title: 'winning the title', final: 'reaching the final', second: 'finishing 2nd', third: 'finishing 3rd', playoffs: 'making the playoffs', bye: 'getting a first-round bye', first: 'finishing as the No. 1 seed', last: 'finishing last in the standings', toilet: 'losing the toilet bowl' }[kind];
   const v = r => (O.byRid[r] && O.byRid[r][kind] != null ? O.byRid[r][kind] : 0);
   const what = r => { const st = S.st[r];
     if (kind === 'title' || kind === 'final' || kind === 'second') return S.champion == null ? '' : S.champion === r ? 'He won the title.' : S.runnerUp === r ? 'He finished 2nd.' : '';
+    if (kind === 'toilet') return S.toiletBowl && S.lastPlace != null ? (S.lastPlace === r ? 'He lost the toilet bowl.' : '') : '';
     if (kind === 'playoffs' || kind === 'bye' || kind === 'first' || kind === 'last') return S.scoredThrough >= S.playoffWeekStart - 1 ? `He finished ${ordinal(st.rank)} in the standings (${wl(st.wins, st.losses, st.ties)}).` : '';
     return ''; };
   const how = note(`The season played out thousands of times from the standings before ${when}: that week's games from the pregame player-level sim, later weeks from each team's scoring up to then.`);
@@ -364,8 +372,9 @@ function pastOdds(M, P, S, week, kind, x, id, rid, name, link) {
 
 // Extremes across a season ("vpcalv's lowest probability win", "vpcalv's lowest championship odds this year"):
 // every week's pregame sim, then the lowest or highest. Seasons are worked through once, then kept.
-const SEASON_KINDS = ['title', 'final', 'second', 'third', 'playoffs', 'bye', 'first', 'last'];
+const SEASON_KINDS = ['title', 'final', 'second', 'third', 'playoffs', 'bye', 'first', 'last', 'toilet'];
 function extremeOf(t) {
+  t = t.replace(/\b(most|least|more|less) likely\b/g, ' ');   // "who's most likely to…" asks for the favorite, not an extreme
   if (/\bupsets?\b/.test(t)) return 'min';   // an upset is the least likely win, whatever the adjective
   if (/\b(lowest|least|smallest|worst|fewest)\b/.test(t)) return 'min';
   if (/\b(highest|biggest|best|most|greatest|largest)\b/.test(t)) return 'max';
@@ -405,7 +414,7 @@ function extremesAnswer(M, P, name, link, kind, ext) {
   }
 
   // Season odds before every week
-  const names = { title: 'championship', final: 'odds of reaching the final', second: 'odds of finishing 2nd', third: 'odds of finishing 3rd', playoffs: 'playoff', bye: 'bye', first: 'No. 1 seed', last: 'last-place' };
+  const names = { title: 'championship', final: 'odds of reaching the final', second: 'odds of finishing 2nd', third: 'odds of finishing 3rd', playoffs: 'playoff', bye: 'bye', first: 'No. 1 seed', last: 'last-place', toilet: 'toilet bowl' };
   const pts = [];
   seasons.forEach(S => { const rid = ridOf(S, id); S.pastOdds = S.pastOdds || {};
     for (let w = 1; w <= Math.min(upTo(S) + 1, S.lastWeek || 17); w++) {
@@ -418,7 +427,8 @@ function extremesAnswer(M, P, name, link, kind, ext) {
   if (!pts.length) return card(`No ${names[kind]} odds to look at for ${name(id)} (${label}).`);
   const best = pts.slice().sort((a, b) => (ext === 'max' ? b.v - a.v : a.v - b.v))[0];
   const S = best.S; const rid = ridOf(S, id); const st = S.st[rid];
-  const after = kind === 'title' || kind === 'final' || kind === 'second' || kind === 'third'
+  const after = kind === 'toilet' ? (S.toiletBowl && S.lastPlace === rid ? 'He lost the toilet bowl.' : S.toiletBowl ? 'He stayed out of it.' : '')
+    : kind === 'title' || kind === 'final' || kind === 'second' || kind === 'third'
     ? (S.champion == null ? (() => { const l = pts.filter(p => p.S === S).pop(); return l ? `Before this week (Week ${l.w}): ${pctOf(l.v)}.` : ''; })() : S.champion === rid ? 'He went on to win the title.' : S.runnerUp === rid ? 'He finished 2nd.' : '')
     : (S.scoredThrough >= S.playoffWeekStart - 1 ? `He finished ${ordinal(st.rank)} (${wl(st.wins, st.losses, st.ties)}).` : '');
   const ofSeason = pts.filter(p => p.S === S);

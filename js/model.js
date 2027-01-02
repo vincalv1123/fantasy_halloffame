@@ -1,7 +1,7 @@
 // Turns raw Sleeper data into every stat, award and score the site shows.
 // Pure functions only: nothing here touches the page or the network.
 
-import { CONFIG } from './config.js?v=202701012120';
+import { CONFIG } from './config.js?v=202701020100';
 
 const ELIGIBLE = {
   QB: ['QB'], RB: ['RB'], WR: ['WR'], TE: ['TE'], K: ['K'], DEF: ['DEF'],
@@ -72,8 +72,15 @@ export function oddsAsOf(S, week, overrides) {
     delete m.w; delete m.l;
     if (m.r > 1) ['t1', 't2'].forEach(t => { const v = m[t]; if (typeof v === 'number' && (src.winners || []).some(x => x.r === m.r - 1 && (x.t1 === v || x.t2 === v))) m[t] = null; });  // check the original bracket, not the copy being emptied
   });
+  const Lz = (src.losers || []).map(m => Object.assign({}, m));
+  Lz.forEach(m => {
+    if (spanStart(m.r) <= upTo) return;
+    delete m.w; delete m.l;
+    if (m.r > 1) ['t1', 't2'].forEach(t => { const v = m[t]; if (typeof v === 'number' && (src.losers || []).some(x => x.r === m.r - 1 && (x.t1 === v || x.t2 === v))) m[t] = null; });
+    if (m.r === 1 && spanStart(1) > upTo && upTo < src.playoffWeekStart - 1) { m.t1 = typeof m.t1 === 'number' ? null : m.t1; m.t2 = typeof m.t2 === 'number' ? null : m.t2; }
+  });
   const snap = Object.assign(Object.create(S), { scoredThrough: upTo, currentWeek: week, isCurrent: true });
-  return simulateOdds(snap, Object.assign({}, src, { winners: W }), S.byWeek, st, overrides);
+  return simulateOdds(snap, Object.assign({}, src, { winners: W, losers: Lz }), S.byWeek, st, overrides);
 }
 
 // Title odds again with this week's games decided by the player-level win chances.
@@ -657,10 +664,24 @@ function buildSeason(raw, players, isNewest, later, format, opts) {
   });
   S.swap = swap;
 
+  // Toilet bowl (redraft): Sleeper's losers bracket where the team that LOSES each game moves on, so its final's
+  // "winner" finishes last. Checked against the scores of games already played; a consolation bracket (winners move
+  // on) has no toilet bowl to lose.
+  S.toiletMode = false;
+  if (format !== 'dynasty' && (raw.losers || []).some(m => m.p === 1)) {
+    let down = 0; let up = 0;
+    (raw.losers || []).forEach(m => {
+      if (m.w == null || m.l == null) return;
+      const [w0, w1] = spanOf(raw, m.r); if (w1 > S.scoredThrough) return;
+      let pw = 0; let pl = 0; for (let w = w0; w <= w1; w++) { pw += ((byWeek[w] || {})[m.w] || {}).points || 0; pl += ((byWeek[w] || {})[m.l] || {}).points || 0; }
+      if (pw < pl) down++; else if (pw > pl) up++;
+    });
+    S.toiletMode = down >= up;
+  }
   // Playoff odds for a season still being played.
   if (S.isCurrent && !opts.skipOdds) S.odds = simulateOdds(S, raw, byWeek, st);
   S.scoring = raw.scoring || null;
-  S.oddsInput = { raw: { winners: raw.winners, playoffWeekStart: raw.playoffWeekStart, playoffSeedType: raw.playoffSeedType, roundSpans: raw.roundSpans, lastWeek: raw.lastWeek }, st };
+  S.oddsInput = { raw: { winners: raw.winners, playoffWeekStart: raw.playoffWeekStart, playoffSeedType: raw.playoffSeedType, roundSpans: raw.roundSpans, lastWeek: raw.lastWeek, losers: raw.losers }, st };
 
   return S;
 }
@@ -691,8 +712,8 @@ function simulateOdds(S, raw, byWeek, st, overrides) {
     Object.values(byWeek[w] || {}).forEach(m => { if (m.matchup_id != null) (groups[m.matchup_id] = groups[m.matchup_id] || []).push(m.roster_id); });
     Object.values(groups).forEach(g => { if (g.length === 2) future.push([g[0], g[1], w]); });
   }
-  const made = {}; const top = {}; const titles = {}; const finals = {}; const byes = {}; const lasts = {};
-  rids.forEach(r => { made[r] = 0; top[r] = 0; titles[r] = 0; finals[r] = 0; byes[r] = 0; lasts[r] = 0; });
+  const made = {}; const top = {}; const titles = {}; const finals = {}; const byes = {}; const lasts = {}; const toilets = {};
+  rids.forEach(r => { made[r] = 0; top[r] = 0; titles[r] = 0; finals[r] = 0; byes[r] = 0; lasts[r] = 0; toilets[r] = 0; });
   // First-round byes go to the top seeds when the playoff field isn't a power of two (6 teams: seeds 1–2).
   let bracketSize = 1; while (bracketSize < S.playoffTeams) bracketSize *= 2;
   const byeCount = bracketSize - S.playoffTeams;
@@ -770,6 +791,54 @@ function simulateOdds(S, raw, byWeek, st, overrides) {
     });
     return { champ, finalists: finalists || [] };
   }
+  // Toilet bowl: the teams that missed the playoffs, worst seeded first (the worst get the byes), and the LOSER of each
+  // game moves on; whoever is left loses the toilet bowl. Sleeper's own bracket once it's set.
+  const toiletLive = S.toiletMode && S.scoredThrough >= lastReg && (raw.losers || []).some(m => typeof m.t1 === 'number');
+  const loserOf = (a, b, r, week) => {
+    if (a == null) return b; if (b == null) return a;
+    const o = week != null ? ovr(a, b, week) : null;
+    const w = o != null ? o : play(a, b, r); return w === a ? b : a;
+  };
+  function toiletFromSeeds(seeds) {
+    let size = 1; while (size < seeds.length) size *= 2;
+    let field = seedOrder(size).map(k => seeds[k - 1]); let rd = 0;
+    while (field.length > 1) { rd++; const next = []; for (let i = 0; i < field.length; i += 2) next.push(loserOf(field[i], field[i + 1], rd)); field = next; }
+    return field[0];
+  }
+  function toiletFromSleeper() {
+    const matches = (raw.losers || []).filter(m => !m.p || m.p === 1).slice().sort((a, b) => a.r - b.r || a.m - b.m);
+    const inB = [...new Set([].concat.apply([], (raw.losers || []).filter(m => m.r === 1).map(m => [m.t1, m.t2])).filter(x => typeof x === 'number'))];
+    const seedL = r => { const k = seedRank.indexOf(r); return k < 0 ? -1 : k; };  // higher = worse record
+    const claimed = new Set(); (raw.losers || []).forEach(m => [m.t1_from, m.t2_from].forEach(f => { if (f && f.w != null) claimed.add(f.w); }));
+    const res = {}; let last = null;
+    [...new Set(matches.map(m => m.r))].sort((a, b) => a - b).forEach(rd => {
+      const open = [];
+      const sides = matches.filter(m => m.r === rd).map(m => {
+        const side = (t, from) => (typeof t === 'number' ? t : from ? (from.w != null ? (res[from.w] || {}).w : (res[from.l] || {}).l) : null);
+        const x = { m, a: side(m.t1, m.t1_from), b: side(m.t2, m.t2_from) };
+        if (x.a == null && !m.t1_from && x.b != null) open.push({ x, key: 'a', known: x.b });
+        if (x.b == null && !m.t2_from && x.a != null) open.push({ x, key: 'b', known: x.a });
+        return x;
+      });
+      if (open.length) {
+        // A bye team's opponent is left blank until the round before ends: the worst bye seed meets the team moving on
+        // from the game whose best-record team is worst, as in Sleeper's toilet bowl.
+        const prev = matches.filter(m => m.r === rd - 1 && !m.p && !claimed.has(m.m) && res[m.m] && res[m.m].w != null);
+        open.sort((p, q) => seedL(q.known) - seedL(p.known));
+        const topOf = m => Math.min(seedL(m.t1), seedL(m.t2));
+        prev.sort((p, q) => topOf(q) - topOf(p));
+        open.forEach((o, i) => { if (prev[i]) o.x[o.key] = res[prev[i].m].w; });
+      }
+      sides.forEach(({ m, a, b }) => {
+        const sp = spanOf(raw, m.r); let w;
+        if (m.w != null && sp[1] <= S.scoredThrough) w = m.w;
+        else w = loserOf(a, b, m.r, sp[0] <= S.currentWeek && S.currentWeek <= sp[1] ? S.currentWeek : null);
+        res[m.m] = { w, l: w === a ? b : a };
+        if (m.p === 1) last = w;
+      });
+    });
+    return inB.length ? last : null;
+  }
   for (let i = 0; i < N; i++) {
     const wins = {}; const pf = {};
     rids.forEach(r => { wins[r] = st[r].wins + st[r].ties / 2; pf[r] = st[r].pf; });
@@ -786,12 +855,13 @@ function simulateOdds(S, raw, byWeek, st, overrides) {
     seeds.slice(0, byeCount).forEach(r => { byes[r]++; });
     top[order[0]]++;
     lasts[order[order.length - 1]]++;
+    if (S.toiletMode) { const t = toiletLive ? toiletFromSleeper() : toiletFromSeeds(order.slice(S.playoffTeams).reverse()); if (t != null) toilets[t]++; }
     const out = bracketLive ? bracketFromSleeper() : bracketFromSeeds(seeds);
     if (out.champ != null) titles[out.champ]++;
     out.finalists.forEach(r => { if (r != null) finals[r]++; });
   }
   const out = {};
-  rids.forEach(r => { out[r] = { playoffs: bracketLive ? (S.playoffRids.has(r) ? 1 : 0) : made[r] / N, first: top[r] / N, bye: byes[r] / N, title: titles[r] / N, final: finals[r] / N, last: lasts[r] / N }; });
+  rids.forEach(r => { out[r] = { playoffs: bracketLive ? (S.playoffRids.has(r) ? 1 : 0) : made[r] / N, first: top[r] / N, bye: byes[r] / N, title: titles[r] / N, final: finals[r] / N, last: lasts[r] / N, toilet: S.toiletMode ? toilets[r] / N : null }; });
   return { byRid: out, remainingWeeks: Math.max(0, lastReg - S.scoredThrough), bracketLive, byeCount };
 }
 

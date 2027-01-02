@@ -11,6 +11,9 @@ const ROUNDS = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
 function groups(o) {
   const place = o.place ? '|2nd place|3rd place' : '';
   const placeOdds = o.place ? '|finishing 2nd|finishing 3rd' : '';
+  const toiletNow = o.liveToilet ? '|losing the toilet bowl' : '';
+  const toiletPast = o.toilet ? '|losing the toilet bowl' : '';
+  const toiletExt = o.toilet ? '|toilet bowl' : '';
   const g = [
     ['A team in one week', [
       ['{team} lineup week {week} {year?latest}'],
@@ -43,18 +46,18 @@ function groups(o) {
       ['{biggest blowout|closest game} {all games=|playoffs only=in the playoffs} {year?} {team?}']]]
   ];
   if (o.live) g.push(['Odds right now', [
-    [`{team}'s odds of {winning the title|reaching the final${placeOdds}|making the playoffs|getting a bye|getting the No. 1 seed=getting the top seed|finishing last|going undefeated|going winless}`],
+    [`{team}'s odds of {winning the title|reaching the final${placeOdds}|making the playoffs|getting a bye|getting the No. 1 seed=getting the top seed|finishing last${toiletNow}|going undefeated|going winless}`],
     ["{team}'s odds of winning this week"],
     ["{team}'s odds of beating {team2}"],
     ["{team}'s odds of scoring {num} this week"],
     ["{team}'s odds of having the top score this week"],
     ["{team}'s odds of breaking the single-week record"]]]);
   g.push(['Odds before a past week', [
-    [`{team}'s odds of {winning the game=winning|winning the title|reaching the final${placeOdds}|making the playoffs|getting a bye|getting the No. 1 seed=getting the top seed|finishing last|going undefeated|going winless} in week {week} {year?current}`, 'as they stood before that week\'s games'],
+    [`{team}'s odds of {winning the game=winning|winning the title|reaching the final${placeOdds}|making the playoffs|getting a bye|getting the No. 1 seed=getting the top seed|finishing last${toiletPast}|going undefeated|going winless} in week {week} {year?current}`, 'as they stood before that week\'s games'],
     ["{team}'s odds of scoring {num} in week {week} {year?current}"]]]);
   g.push(['Lowest and highest odds', [
     ["{team}'s {lowest|highest} probability {win|loss} {scope}"],
-    [`{team}'s {lowest|highest} {championship|final|playoff|bye|No. 1 seed=top seed|last place${place}} odds {scope}`, 'across every week of the season']]]);
+    [`{team}'s {lowest|highest} {championship|final|playoff|bye|No. 1 seed=top seed|last place${place}${toiletExt}} odds {scope}`, 'across every week of the season']]]);
   return g;
 }
 
